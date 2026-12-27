@@ -17,7 +17,7 @@ on:
         type: boolean
         default: true
       full:
-        description: Also build APKs with yt-dlp bundled
+        description: Build APKs with yt-dlp bundled (always on for releases)
         type: boolean
         default: false
 permissions:
@@ -55,7 +55,7 @@ jobs:
             mv "$f" "VidSnap-v$VERSION-${a#VidSnap-}.apk"
           done
       - name: Build bundled APKs
-        if: ${{ inputs.full }}
+        if: ${{ inputs.release || inputs.full }}
         run: |
           curl -fsSL --retry 3 -o src/main/res/raw/ytdlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
           gradle assembleRelease -Pfull=true -Pshrink=${{ inputs.shrink }} -Pabis=${{ inputs.release && 'arm64-v8a,armeabi-v7a,x86,x86_64' || 'arm64-v8a' }}
@@ -65,7 +65,7 @@ jobs:
           done
           git checkout -- src/main/res/raw/ytdlp
       - uses: actions/upload-artifact@v7
-        if: ${{ inputs.full }}
+        if: ${{ inputs.release || inputs.full }}
         with:
           path: VidSnap-v${{ env.VERSION }}-full-arm64-v8a.apk
           archive: false
