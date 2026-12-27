@@ -765,7 +765,7 @@ class AdBlock {
 
   boolean blocks(String u,String page){return check(u,page,DOC|POPUP,"get")!=null;}
   boolean blocked(String u,String page,String tag){
-    int t=tag.equals("IMG")?IMAGE:tag.equals("IFRAME")?FRAME:tag.equals("WS")?WS:OBJECT|MEDIA;
+    int t=tag.equals("IMG")?IMAGE:tag.equals("IFRAME")?FRAME:tag.equals("WS")?WS:tag.equals("PING")?PING:OBJECT|MEDIA;
     return check(u,page,t,"get")!=null;
   }
 
@@ -773,6 +773,7 @@ class AdBlock {
     String a=h.get("Accept");
     if(a==null)a="";
     if(a.startsWith("text/html")||"iframe".equals(h.get("Sec-Fetch-Dest")))return FRAME;
+    if(h.containsKey("Ping-To")||"text/ping".equals(h.get("Content-Type")))return PING;
     if(a.startsWith("text/css"))return STYLESHEET;
     if(a.startsWith("image/"))return IMAGE;
     if(a.startsWith("video/")||a.startsWith("audio/"))return MEDIA;
@@ -783,11 +784,11 @@ class AdBlock {
     switch(dot<0?"":p.substring(dot+1)){
       case "js":case "mjs":return SCRIPT;
       case "css":return STYLESHEET;
-      case "png":case "jpg":case "jpeg":case "gif":case "webp":case "svg":case "avif":case "ico":return IMAGE|XHR|PING;
+      case "png":case "jpg":case "jpeg":case "gif":case "webp":case "svg":case "avif":case "ico":return IMAGE|XHR;
       case "woff":case "woff2":case "ttf":case "otf":return FONT;
       case "mp4":case "webm":case "m3u8":case "mpd":case "ts":case "m4s":case "mp3":return MEDIA|XHR;
       case "json":return XHR;
-      default:return SCRIPT|XHR|OTHER|PING|MEDIA|FONT|OBJECT|WS;
+      default:return h.containsKey("Range")?MEDIA|XHR:SCRIPT|XHR;
     }
   }
 
@@ -870,7 +871,6 @@ class AdBlock {
     Db d=db;
     if(!enabled||d==null)return EMPTY;
     List<String> k=keys(h),frames=new ArrayList<>();
-    frames.add(h);
     try{JSONArray a=new JSONArray(up);for(int i=0;i<a.length();i++)frames.add(a.getString(i));}catch(JSONException e){}
     for(String f:frames)for(String x:keys(f))if(!x.equals("*"))k.add(x+">>");
     Set<String> off=d.gather(UN,k),css=d.gather(CSS,k),js=d.gather(JS,k);

@@ -39,7 +39,7 @@ public class Main extends Activity {
   ImageView wipe,reload;ScrollView drop;LinearLayout dropList;
   final List<Tab> tabs=new ArrayList<>();
   final Handler h=new Handler(Looper.getMainLooper());
-  Tab cur;WebView trap;FrameLayout host;EditText bar;TextView count,badge,note;FrameLayout dl;Wave prog;int found;final Pages pages=new Pages(this);AdBlock ads;SharedPreferences sp;boolean asking;Runnable resumed;final Filters filters=new Filters(this);final Updater updater=new Updater(this);final Engines engines=new Engines(this);
+  Tab cur;WebView trap;FrameLayout host;EditText bar;TextView count,badge;FrameLayout dl;Wave prog;int found;final Pages pages=new Pages(this);AdBlock ads;SharedPreferences sp;boolean asking;Runnable resumed;final Filters filters=new Filters(this);final Updater updater=new Updater(this);final Engines engines=new Engines(this);
   Runnable picked;
   final String bridge="_s"+Long.toHexString(new Random().nextLong());
   String startJs="";
@@ -136,8 +136,6 @@ public class Main extends Activity {
     dl.addView(badge,new FrameLayout.LayoutParams(-2,dp(24),Gravity.TOP|Gravity.END));
     FrameLayout.LayoutParams f=new FrameLayout.LayoutParams(dp(72),dp(72),Gravity.BOTTOM|Gravity.END);
     f.setMargins(0,0,dp(12),dp(20));mid.addView(dl,f);
-    note=text("",14);note.setTextColor(Color.WHITE);note.setBackground(fill(0xff322f35,16));note.setPadding(dp(16),dp(14),dp(16),dp(14));note.setVisibility(View.GONE);
-    FrameLayout.LayoutParams nl=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);nl.setMargins(dp(12),0,dp(92),dp(28));mid.addView(note,nl);
     dropList=column();dropList.setPadding(dp(12),dp(4),dp(12),dp(24));
     drop=new ScrollView(this);drop.setBackgroundColor(BG);drop.addView(dropList);drop.setVisibility(View.GONE);
     mid.addView(drop,-1,-1);
@@ -225,7 +223,7 @@ public class Main extends Activity {
     WebView w=t.w=new WebView(this);
     WebSettings s=w.getSettings();
     s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
-    s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(false);
+    s.setSupportMultipleWindows(true);s.setJavaScriptCanOpenWindowsAutomatically(true);
     s.setBuiltInZoomControls(true);s.setDisplayZoomControls(false);
     s.setUseWideViewPort(true);s.setLoadWithOverviewMode(true);
     String ua=s.getUserAgentString().replace("; wv","");
@@ -263,11 +261,11 @@ public class Main extends Activity {
       public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
         String u=r.getUrl().toString();
         if(u.startsWith("file:"))return false;
-        if(!u.startsWith("http")){popup(u,t.url);return true;}
+        if(!u.startsWith("http")){popup(u);return true;}
         if(!r.isForMainFrame()||has("allow",AdBlock.site(u)))return false;
         if(blocked(u)||ads.blocks(u,t.url)){toast("Blocked: "+AdBlock.host(u));return true;}
         if(r.isRedirect()||r.hasGesture()||t.url.startsWith("file:")||AdBlock.site(u).equals(AdBlock.site(t.url)))return false;
-        popup(u,t.url);return true;
+        popup(u);return true;
       }
       public void onPageStarted(WebView v,String u,android.graphics.Bitmap icon){if(t==cur)undrag();t.url=u;t.media.clear();showUrl(t);if(!early)v.evaluateJavascript(startJs,null);}
       public void onPageCommitVisible(WebView v,String u){if(t.desktop&&u.startsWith("http"))v.evaluateJavascript(WIDE,null);if(u.equals(HOME))v.evaluateJavascript(Accent.home(),null);}
@@ -291,7 +289,7 @@ public class Main extends Activity {
         if(trap!=null)trap.destroy();
         trap=new WebView(Main.this);
         trap.setWebViewClient(new WebViewClient(){
-          public boolean shouldOverrideUrlLoading(WebView x,WebResourceRequest r){popup(r.getUrl().toString(),t.url);return true;}
+          public boolean shouldOverrideUrlLoading(WebView x,WebResourceRequest r){popup(r.getUrl().toString());return true;}
         });
         ((WebView.WebViewTransport)m.obj).setWebView(trap);
         m.sendToTarget();
@@ -407,24 +405,13 @@ public class Main extends Activity {
 
   static String key(String u){String s=AdBlock.site(u);return s.isEmpty()?u.split(":")[0]:s;}
   boolean blocked(String u){return has("block",key(u));}
-  void popup(String u,String from){
-    if(blocked(u))return;
-    boolean web=u.startsWith("http"),app=!u.matches("(?is)(https?|about|data|blob|javascript|file):.*");
-    if(!web&&!app)return;
+  void popup(String u){
     String key=key(u);
-    if(web){
-      if(has("allow",key)){open(u);return;}
-      if(ads.blocks(u,from))return;
-      if(AdBlock.site(u).equals(AdBlock.site(from))){open(u);return;}
-    }
+    if(blocked(u))return;
+    boolean app=!u.matches("(?is)(https?|about|data|blob|javascript|file):.*");
+    if(!app&&(has("allow",key)||u.startsWith("http")&&AdBlock.site(u).equals(AdBlock.site(cur.url)))){open(u);return;}
+    if(ads.blocks(u,cur.url)){toast("Blocked popup: "+key);return;}
     if(app){appLink(u);return;}
-    note.setText("Popup blocked: "+key+"  ·  Options");
-    note.setOnClickListener(v->{note.setVisibility(View.GONE);ask(u,key);});
-    note.setVisibility(View.VISIBLE);
-    h.removeCallbacks(unnote);h.postDelayed(unnote,4000);
-  }
-  final Runnable unnote=()->note.setVisibility(View.GONE);
-  void ask(String u,String key){
     if(asking||isFinishing())return;
     asking=true;
     Dialog d=new Dialog(this);LinearLayout p=panel("Popup blocked");

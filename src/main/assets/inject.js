@@ -21,6 +21,12 @@ if(WS)window.WebSocket=new Proxy(WS,{construct(t,a,n){
   return Reflect.construct(t,a,n);
 }});
 
+const NP=window.Navigator&&Navigator.prototype,beacon=NP&&NP.sendBeacon;
+if(beacon)NP.sendBeacon=new Proxy(beacon,{apply(t,n,a){
+  try{if(B.blocked(new URL(a[0],location.href).href,location.href,'PING'))return true}catch(e){}
+  return Reflect.apply(t,n,a);
+}});
+
 const sh=new CSSStyleSheet(),
 rule=r=>sh.insertRule(r,sh.cssRules.length),
 add=a=>{for(const s of a){const i=s.indexOf(':style(');try{rule(i<0?s+'{display:none!important}':s.slice(0,i)+'{'+s.slice(i+7,-1)+'}')}catch(e){}}},
