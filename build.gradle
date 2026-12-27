@@ -1,5 +1,5 @@
 plugins { id 'com.android.application' version '8.5.2' }
-def npe = 'v0.26.5'
+def npe = 'v0.27.2'
 def ytdl = '0.18.1'
 def engineDir = file("$buildDir/engines")
 def appVersion = file('version.txt').text.trim()
