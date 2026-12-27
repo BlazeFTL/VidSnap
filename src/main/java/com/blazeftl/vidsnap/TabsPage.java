@@ -203,7 +203,7 @@ class TabsPage{
   }
 
   void more(){
-    Dialog x=new Dialog(m);x.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    Dialog x=m.track(new Dialog(m));x.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout p=m.column();
     m.item(p,x,R.drawable.ic_check,"Select tabs",()->{selecting=true;render();});
     m.item(p,x,R.drawable.ic_select_all,"Select all",()->{selecting=true;sel.addAll(shown);render();});

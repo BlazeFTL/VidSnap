@@ -71,7 +71,7 @@ class Pages{
     List<Media.Item> got=need?new ArrayList<>():pick?Ytdl.get(m,page,m.cur.ua):found;
     boolean fall=pick&&got!=null&&got.isEmpty()&&!found.isEmpty(),yt=pick&&!fall;
     List<Media.Item> items=Ytdl.arrange(fall?found:got,sort,hide);
-    Dialog d=old!=null?old:new Dialog(m);
+    Dialog d=old!=null?old:m.track(new Dialog(m));
     if(old==null){config=false;d.requestWindowFeature(Window.FEATURE_NO_TITLE);}
     LinearLayout root=m.column();
     GradientDrawable bg=m.fill(Main.BG,0);float r=m.dp(28);

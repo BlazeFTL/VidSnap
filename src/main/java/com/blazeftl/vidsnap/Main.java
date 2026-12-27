@@ -41,6 +41,9 @@ public class Main extends Activity {
   final Handler h=new Handler(Looper.getMainLooper());
   Tab cur;WebView trap;FrameLayout host;EditText bar;TextView count,badge;FrameLayout dl;Wave prog;int found;final Pages pages=new Pages(this);AdBlock ads;SharedPreferences sp;boolean asking;Runnable resumed;final Filters filters=new Filters(this);final Updater updater=new Updater(this);final Engines engines=new Engines(this);
   Runnable picked;
+  final Set<Dialog> dialogs=Collections.newSetFromMap(new WeakHashMap<>());
+  <T extends Dialog> T track(T d){dialogs.add(d);return d;}
+  void closeDialogs(){for(Dialog d:new ArrayList<>(dialogs))if(d.isShowing())d.dismiss();}
   final String bridge="_s"+Long.toHexString(new Random().nextLong());
   String startJs="";
 
@@ -181,7 +184,7 @@ public class Main extends Activity {
     Accent.load(sp);host.removeAllViews();ui();select(cur);found=0;
     for(Tab t:tabs)if(t.url.equals(HOME))t.w.reload();
   }
-  protected void onNewIntent(Intent i){super.onNewIntent(i);if(updater.status(i))return;if(i.getBooleanExtra("downloads",false))pages.downloads();String u=link(i);if(u!=null){blur();newTab(u);}}
+  protected void onNewIntent(Intent i){super.onNewIntent(i);if(updater.status(i))return;if(i.getBooleanExtra("downloads",false))pages.downloads();String u=link(i);if(u!=null){if(sp.getBoolean("setup",false))closeDialogs();blur();newTab(u);}}
   static String link(Intent i){
     String u=i.getDataString();
     return Intent.ACTION_VIEW.equals(i.getAction())&&u!=null&&u.matches("(?i)https?://.*")?u:null;
@@ -324,7 +327,7 @@ public class Main extends Activity {
     return true;
   }
   void linkMenu(String u,String label){
-    Dialog d=new Dialog(this);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    Dialog d=track(new Dialog(this));d.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout p=column();p.setPadding(0,dp(12),0,dp(12));
     TextView head=text(u,18);head.setTypeface(null,1);head.setMaxLines(3);head.setEllipsize(TextUtils.TruncateAt.END);
     head.setPadding(dp(24),dp(12),dp(24),dp(16));p.addView(head);
@@ -463,7 +466,7 @@ public class Main extends Activity {
     if(!popups()){if(u.startsWith("http"))open(u);return;}
     if(asking||isFinishing())return;
     asking=true;
-    Dialog d=new Dialog(this);LinearLayout p=panel("Popup blocked");
+    Dialog d=track(new Dialog(this));LinearLayout p=panel("Popup blocked");
     p.addView(text(u.length()>90?u.substring(0,90)+"…":u,13));
     LinearLayout g=group(p,null);
     row(g,R.drawable.ic_block,"Always block "+key,null,()->{d.dismiss();save("block",key);});
@@ -482,7 +485,7 @@ public class Main extends Activity {
     if(has("stay",id)||asking||isFinishing())return;
     asking=true;
     String found=appName(i,pkg),app=found==null?"another app":found;
-    Dialog d=new Dialog(this);LinearLayout p=panel("Open "+app+"?");
+    Dialog d=track(new Dialog(this));LinearLayout p=panel("Open "+app+"?");
     p.addView(text("This page wants to leave VidSnap and open "+app+".",14));
     LinearLayout g=group(p,null);
     row(g,R.drawable.ic_forward,"Open app",null,()->{d.dismiss();open(u);});
@@ -518,7 +521,7 @@ public class Main extends Activity {
   void tabPage(){blur();tabsPage.show();}
   void menu(){
     blur();
-    Dialog d=new Dialog(this);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    Dialog d=track(new Dialog(this));d.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout p=column();
     LinearLayout nav=new LinearLayout(this);
     boolean web=cur.url.startsWith("http");
@@ -706,7 +709,7 @@ public class Main extends Activity {
   LinearLayout panel(String title){
     LinearLayout p=column();p.setPadding(dp(16),dp(16),dp(16),dp(24));p.addView(text(title,22));return p;
   }
-  Dialog screen(){return new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar);}
+  Dialog screen(){return track(new Dialog(this,android.R.style.Theme_Material_Light_NoActionBar));}
   LinearLayout page(Dialog d,String title){return page(d,title,null);}
   LinearLayout page(Dialog d,String title,View action){
     LinearLayout root=column();root.setBackgroundColor(BG);

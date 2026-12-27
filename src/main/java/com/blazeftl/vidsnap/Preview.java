@@ -45,7 +45,7 @@ class Preview{
     p.addListener(new Player.Listener(){
       @Override public void onPlayerError(PlaybackException e){m.toast("Can't play: "+e.getErrorCodeName());}
     });
-    Dialog d=new Dialog(m,android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+    Dialog d=m.track(new Dialog(m,android.R.style.Theme_Black_NoTitleBar_Fullscreen));
     PlayerView view=new PlayerView(d.getContext());
     view.setBackgroundColor(Color.BLACK);view.setKeepScreenOn(true);view.setPlayer(p);
     d.setContentView(view);

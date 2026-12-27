@@ -132,7 +132,7 @@ class Filters{
   }
   private void form(AdBlock.Src s){
     boolean add=s==null,local=!add&&!s.url.startsWith("http");
-    Dialog d=new Dialog(m);
+    Dialog d=m.track(new Dialog(m));
     LinearLayout p=m.panel(add?"Add list":"Edit list");
     EditText name=field(p,add?"Name (optional)":"Name",add?"":s.name,InputType.TYPE_CLASS_TEXT);
     EditText url=local?null:field(p,"https://example.com/filters.txt",add?"":s.url,
