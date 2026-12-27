@@ -48,12 +48,6 @@ jobs:
           echo "VERSION=$(tr -d '[:space:]' < version.txt)" >> "$GITHUB_ENV"
       - name: Build
         run: gradle assembleRelease -Pshrink=${{ github.event_name == 'push' || inputs.shrink }} -Pabis=${{ inputs.release && 'arm64-v8a,armeabi-v7a,x86,x86_64' || 'arm64-v8a' }}
-      - name: Publish engines
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="engines-$(sed -n "s/^def ytdl = '\(.*\)'/\1/p" build.gradle)"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" build/engines/files/*.zip --title "$tag" --notes "Runtime downloads for VidSnap" --prerelease --latest=false --target "$GITHUB_SHA"
       - name: Name APK
         run: |
           for f in build/outputs/apk/release/*.apk; do

@@ -9,12 +9,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.zip.Inflater;
+import java.util.zip.InflaterInputStream;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipFile;
 
 class Packs{
   static final String[] CHANNELS={"Stable","Nightly","Master"};
-  static final String BASE="https://github.com/"+Updater.REPO+"/releases/download/engines-";
+  static final String BASE="https://repo1.maven.org/maven2/io/github/junkfood02/youtubedl-android/";
   static volatile boolean busy;
   static volatile float frac;
   static volatile String error;
@@ -26,7 +28,7 @@ class Packs{
       String d=new File(c.getApplicationInfo().nativeLibraryDir).getName(),abi=d.equals("arm64")?"arm64-v8a":d.equals("arm")?"armeabi-v7a":d;
       try(Scanner s=new Scanner(c.getAssets().open("engines.txt"),"UTF-8")){
         while(s.hasNext()){
-          String[] p={s.next(),s.next(),s.next()};
+          String[] p={s.next(),s.next(),s.next(),s.next(),s.next(),s.next()};
           if(p[0].endsWith("-"+abi+".zip"))list.add(p);
         }
       }catch(IOException e){}
@@ -76,14 +78,26 @@ class Packs{
         long total=0,got=0;
         for(String[] p:list(a))if(!has(a,p)){need.add(p);total+=Long.parseLong(p[2]);}
         for(String[] p:need){
-          HttpURLConnection h=(HttpURLConnection)new URL(BASE+a.getString(R.string.ytdl)+"/"+p[0]).openConnection();
+          String art=type(p).equals("python")?"library":"ffmpeg",v=a.getString(R.string.ytdl);
+          long from=Long.parseLong(p[3]),to=from+Long.parseLong(p[4]),size=Long.parseLong(p[2]);
+          HttpURLConnection h=(HttpURLConnection)new URL(BASE+art+"/"+v+"/"+art+"-"+v+".aar").openConnection();
           h.setConnectTimeout(15000);h.setReadTimeout(30000);
-          if(h.getResponseCode()!=200)throw new IOException("HTTP "+h.getResponseCode());
+          h.setRequestProperty("Accept-Encoding","identity");
+          h.setRequestProperty("Range","bytes="+from+"-"+to);
+          int code=h.getResponseCode();
+          if(code!=206&&code!=200)throw new IOException("HTTP "+code);
           File zip=new File(a.getCacheDir(),p[0]);
           MessageDigest md=MessageDigest.getInstance("SHA-256");
-          try(InputStream in=h.getInputStream();OutputStream out=new FileOutputStream(zip)){
+          try(InputStream net=h.getInputStream();OutputStream out=new FileOutputStream(zip)){
             byte[] b=new byte[65536];
-            for(int n;(n=in.read(b))>0;){out.write(b,0,n);md.update(b,0,n);got+=n;frac=.9f*got/total;}
+            for(long skip=code==200?from:0;skip>0;){
+              int n=net.read(b,0,(int)Math.min(b.length,skip));
+              if(n<0)throw new EOFException();
+              skip-=n;
+            }
+            InputStream in=p[5].equals("8")?new InflaterInputStream(net,new Inflater(true)):net;
+            long left=size;
+            for(int n;left>0&&(n=in.read(b,0,(int)Math.min(b.length,left)))>0;){out.write(b,0,n);md.update(b,0,n);left-=n;got+=n;frac=.9f*got/total;}
           }
           StringBuilder hex=new StringBuilder();
           for(byte x:md.digest())hex.append(String.format("%02x",x&255));

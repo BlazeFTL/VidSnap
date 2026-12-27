@@ -53,20 +53,31 @@ tasks.register('engines') {
   outputs.dir engineDir
   doLast {
     engineDir.deleteDir()
-    def files = new File(engineDir, 'files'), assets = new File(engineDir, 'assets')
-    files.mkdirs(); assets.mkdirs()
+    def assets = new File(engineDir, 'assets')
+    assets.mkdirs()
     def lines = [], code = new StringBuilder()
     configurations.engineAars.each { aar ->
+      byte[] raw = aar.bytes
+      def dir = java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+      def u2 = { int i -> dir.getShort(i) & 0xffff }
+      int end = raw.length - 22
+      while (dir.getInt(end) != 0x06054b50) end--
+      int at = dir.getInt(end + 16)
       def zip = new java.util.zip.ZipFile(aar)
-      zip.entries().each { e ->
-        def m = e.name =~ /jni\/([^\/]+)\/lib(python|ffmpeg)\.zip\.so/
+      u2(end + 10).times {
+        int method = u2(at + 10)
+        int packed = dir.getInt(at + 20)
+        int local = dir.getInt(at + 42)
+        int data = local + 30 + u2(local + 26) + u2(local + 28)
+        def name = new String(raw, at + 46, u2(at + 28), 'UTF-8')
+        at += 46 + u2(at + 28) + u2(at + 30) + u2(at + 32)
+        def m = name =~ /jni\/([^\/]+)\/lib(python|ffmpeg)\.zip\.so/
         if (m.matches()) {
-          byte[] b = zip.getInputStream(e).bytes
-          def name = "${m.group(2)}-${m.group(1)}.zip"
-          new File(files, name).bytes = b
-          lines << "$name ${java.security.MessageDigest.getInstance('SHA-256').digest(b).encodeHex()} ${b.length}"
-        } else if (e.name == 'classes.jar') {
-          def jar = new java.util.zip.ZipInputStream(zip.getInputStream(e))
+          byte[] b = zip.getInputStream(zip.getEntry(name)).bytes
+          def sha = java.security.MessageDigest.getInstance('SHA-256').digest(b).encodeHex()
+          lines << "${m.group(2)}-${m.group(1)}.zip $sha ${b.length} $data $packed $method"
+        } else if (name == 'classes.jar') {
+          def jar = new java.util.zip.ZipInputStream(zip.getInputStream(zip.getEntry(name)))
           while (jar.nextEntry != null) code.append(new String(jar.readAllBytes(), 'ISO-8859-1'))
         }
       }
