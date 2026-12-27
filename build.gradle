@@ -5,6 +5,7 @@ def engineDir = file("$buildDir/engines")
 def appVersion = file('version.txt').text.trim()
 def (major, minor, patch) = appVersion.tokenize('.')*.toInteger()
 def shrink = (project.findProperty('shrink') ?: 'true').toString().toBoolean()
+def full = (project.findProperty('full') ?: 'false').toString().toBoolean()
 def abis = (project.findProperty('abis') ?: 'arm64-v8a').toString().tokenize(',')
 android {
   namespace 'com.blazeftl.vidsnap'
@@ -16,7 +17,7 @@ android {
     resValue 'string', 'ytdl', ytdl
     if (shrink) resConfigs 'en'
   }
-  splits { abi { enable true; reset(); include(*abis); universalApk abis.size() > 1 } }
+  splits { abi { enable true; reset(); include(*abis); universalApk abis.size() > 1 && !full } }
   signingConfigs { snag { storeFile file('snag.p12'); storeType 'pkcs12'; storePassword 'snagsnag'; keyAlias 'snag'; keyPassword 'snagsnag' } }
   buildTypes {
     release {
@@ -25,7 +26,7 @@ android {
     }
     debug { signingConfig signingConfigs.snag }
   }
-  packagingOptions { jniLibs { useLegacyPackaging true; excludes += ['**/libpython.zip.so', '**/libffmpeg.zip.so'] } }
+  packagingOptions { jniLibs { useLegacyPackaging true; if (!full) excludes += ['**/libpython.zip.so', '**/libffmpeg.zip.so'] } }
   sourceSets { main { assets.srcDir new File(engineDir, 'assets') } }
   dependenciesInfo { includeInApk false; includeInBundle false }
   if (shrink) packagingOptions { resources { excludes += ['META-INF/*', 'META-INF/maven/**', 'META-INF/proguard/**', 'META-INF/com.android.tools/**', 'kotlin/**', '**/*.kotlin_*', 'DebugProbesKt.bin'] } }

@@ -16,6 +16,10 @@ on:
         description: Reduce APK size (R8, resource shrink)
         type: boolean
         default: true
+      full:
+        description: Also build APKs with yt-dlp bundled
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -56,6 +60,21 @@ jobs:
             a=$(basename "$f" -release.apk)
             mv "$f" "VidSnap-v$VERSION-${a#VidSnap-}.apk"
           done
+      - name: Build bundled APKs
+        if: ${{ inputs.full }}
+        run: |
+          curl -fsSL --retry 3 -o src/main/res/raw/ytdlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
+          gradle assembleRelease -Pfull=true -Pshrink=${{ inputs.shrink }} -Pabis=${{ inputs.release && 'arm64-v8a,armeabi-v7a,x86,x86_64' || 'arm64-v8a' }}
+          for f in build/outputs/apk/release/*.apk; do
+            a=$(basename "$f" -release.apk)
+            mv "$f" "VidSnap-v$VERSION-full-${a#VidSnap-}.apk"
+          done
+          git checkout -- src/main/res/raw/ytdlp
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.full }}
+        with:
+          path: VidSnap-v${{ env.VERSION }}-full-arm64-v8a.apk
+          archive: false
       - uses: actions/upload-artifact@v7
         with:
           path: VidSnap-v${{ env.VERSION }}-arm64-v8a.apk

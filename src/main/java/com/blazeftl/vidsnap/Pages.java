@@ -431,7 +431,8 @@ class Pages{
   String ytSub(){
     if(Engines.ytBusy||Packs.busy)return "Updating…";
     if(!Packs.ready(m))return "Not downloaded";
-    return "Version "+com.yausername.youtubedl_android.YoutubeDL.getInstance().version(m)+" · "+Packs.CHANNELS[m.sp.getInt("channel",0)];
+    String v=com.yausername.youtubedl_android.YoutubeDL.getInstance().version(m);
+    return v==null?"Bundled":"Version "+v+" · "+Packs.CHANNELS[m.sp.getInt("channel",0)];
   }
   void engine(boolean first,Runnable closed){
     Dialog d=m.screen();LinearLayout p=m.page(d,"yt-dlp engine");

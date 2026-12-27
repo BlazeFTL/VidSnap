@@ -50,12 +50,13 @@ class Updater{
     c.setRequestProperty("User-Agent","VidSnap");
     return c;
   }
-  private static String asset(JSONArray a)throws JSONException{
+  private static String asset(JSONArray a,boolean full)throws JSONException{
     List<String> abis=new ArrayList<>(Arrays.asList(Build.SUPPORTED_ABIS));
     abis.add("universal");
-    for(String abi:abis)for(int i=0;i<a.length();i++){
+    for(boolean want:new boolean[]{full,!full})for(String abi:abis)for(int i=0;i<a.length();i++){
       JSONObject o=a.getJSONObject(i);
-      if(o.getString("name").endsWith("-"+abi+".apk"))return o.getString("browser_download_url");
+      String n=o.getString("name");
+      if(n.endsWith("-"+abi+".apk")&&n.contains("-full-")==want)return o.getString("browser_download_url");
     }
     return "";
   }
@@ -72,7 +73,7 @@ class Updater{
         else if(code!=200)error="GitHub error "+code;
         else try(InputStream in=c.getInputStream()){
           JSONObject o=new JSONObject(new Scanner(in,"UTF-8").useDelimiter("\\A").next());
-          url=asset(o.getJSONArray("assets"));
+          url=asset(o.getJSONArray("assets"),Packs.bundled(m));
           notes=o.optString("body").split("## Changed files")[0].replace("## Changes","").trim();
           ver=o.getString("tag_name").replaceFirst("^[vV]","");
         }

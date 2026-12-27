@@ -23,6 +23,8 @@ class Ytdl{
   static synchronized void init(Context c)throws Exception{
     if(init)return;
     if(!Packs.libs(c))throw new IOException("yt-dlp is not downloaded. Open Settings.");
+    File stub=new File(c.getNoBackupFilesDir(),"youtubedl-android/yt-dlp/yt-dlp");
+    if(stub.length()<100000)stub.delete();
     YoutubeDL.getInstance().init(c);
     FFmpeg.getInstance().init(c);
     init=true;

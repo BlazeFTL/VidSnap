@@ -51,12 +51,14 @@ class Packs{
     }catch(IOException e){return false;}
   }
   private static boolean script(Context c){return new File(c.getNoBackupFilesDir(),"youtubedl-android/yt-dlp/yt-dlp").length()>100000;}
+  static boolean bundled(Context c){return new File(c.getApplicationInfo().nativeLibraryDir,"libpython.zip.so").exists();}
   static boolean libs(Context c){
+    if(bundled(c))return true;
     if(list(c).size()!=2)return false;
     for(String[] p:list(c))if(!has(c,p))return false;
     return true;
   }
-  static boolean ready(Context c){return libs(c)&&script(c);}
+  static boolean ready(Context c){return bundled(c)||libs(c)&&script(c);}
   static long bytes(Context c){
     long n=script(c)?0:3<<20;
     for(String[] p:list(c))if(!has(c,p))n+=Long.parseLong(p[2]);
