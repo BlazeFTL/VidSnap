@@ -218,7 +218,8 @@ public class Main extends Activity {
   protected void onPause(){super.onPause();h.removeCallbacks(tick);Preview.pause();savePins();}
 
   Tab newTab(String url){return newTab(url,false);}
-  Tab newTab(String url,boolean end){
+  Tab newTab(String url,boolean end){return newTab(url,end,true);}
+  Tab newTab(String url,boolean end,boolean front){
     Tab t=new Tab();
     WebView w=t.w=new WebView(this);
     WebSettings s=w.getSettings();
@@ -237,6 +238,7 @@ public class Main extends Activity {
     },bridge);
     boolean early=WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
     if(early)WebViewCompat.addDocumentStartJavaScript(w,startJs,Collections.singleton("*"));
+    w.setOnLongClickListener(v->held(w));
     w.setDownloadListener((u,agent,cd,mime,len)->{
       if(!u.startsWith("http"))return;
       String name=URLUtil.guessFileName(u,cd,mime);
@@ -263,8 +265,8 @@ public class Main extends Activity {
         if(u.startsWith("file:"))return false;
         if(!u.startsWith("http")){popup(u);return true;}
         if(!r.isForMainFrame()||has("allow",AdBlock.site(u)))return false;
-        if(blocked(u)||ads.blocks(u,t.url)){toast("Blocked: "+AdBlock.host(u));return true;}
-        if(r.isRedirect()||r.hasGesture()||t.url.startsWith("file:")||AdBlock.site(u).equals(AdBlock.site(t.url)))return false;
+        if(popups()&&blocked(u)||ads.blocks(u,t.url)){toast("Blocked: "+AdBlock.host(u));return true;}
+        if(!popups()||r.isRedirect()||r.hasGesture()||t.url.startsWith("file:")||AdBlock.site(u).equals(AdBlock.site(t.url)))return false;
         popup(u);return true;
       }
       public void onPageStarted(WebView v,String u,android.graphics.Bitmap icon){if(t==cur)undrag();t.url=u;t.media.clear();showUrl(t);if(!early)v.evaluateJavascript(startJs,null);}
@@ -296,10 +298,52 @@ public class Main extends Activity {
         return true;
       }
     });
-    tabs.add(end?tabs.size():Math.max(tabs.indexOf(cur)+1,pins()),t);select(t);w.loadUrl(url);
+    tabs.add(end?tabs.size():Math.max(tabs.indexOf(cur)+1,pins()),t);
+    if(front)select(t);
+    else{w.layout(0,0,host.getWidth(),host.getHeight());t.url=url;count.setText(""+tabs.size());}
+    w.loadUrl(url);
     return t;
   }
 
+  boolean held(WebView w){
+    WebView.HitTestResult hit=w.getHitTestResult();
+    int type=hit.getType();
+    String href=type==WebView.HitTestResult.SRC_ANCHOR_TYPE?hit.getExtra():null;
+    if(href==null&&type!=WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)return false;
+    w.requestFocusNodeHref(new Handler(Looper.getMainLooper(),msg->{
+      String u=msg.getData().getString("url");
+      if(u==null||u.isEmpty())u=href;
+      if(u!=null&&!isFinishing())linkMenu(u,msg.getData().getString("title"));
+      return true;
+    }).obtainMessage());
+    return true;
+  }
+  void linkMenu(String u,String label){
+    Dialog d=new Dialog(this);d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout p=column();p.setPadding(0,dp(12),0,dp(12));
+    TextView head=text(u,18);head.setTypeface(null,1);head.setMaxLines(3);head.setEllipsize(TextUtils.TruncateAt.END);
+    head.setPadding(dp(24),dp(12),dp(24),dp(16));p.addView(head);
+    if(u.startsWith("http"))option(p,d,"Open link in new tab",()->{newTab(u,false,false);toast("Opened in new tab");});
+    option(p,d,"Copy link",()->clip(u));
+    String words=label==null?"":label.trim();
+    if(!words.isEmpty())option(p,d,"Copy link text",()->clip(words));
+    option(p,d,"Share link",()->share(u));
+    ScrollView s=new ScrollView(this);s.addView(p);s.setBackground(fill(MENU,28));s.setClipToOutline(true);
+    d.setContentView(s);
+    d.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+    d.show();
+    d.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(48),dp(420)),-2);
+  }
+  void option(LinearLayout p,Dialog d,String label,Runnable click){
+    TextView t=text(label,16);t.setGravity(Gravity.CENTER_VERTICAL);t.setPadding(dp(24),0,dp(24),0);
+    t.setBackground(ripple(fill(MENU,0)));t.setOnClickListener(v->{d.dismiss();click.run();});
+    p.addView(t,-1,dp(52));
+  }
+  void share(String u){startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,u),"Share"));}
+  void clip(String s){
+    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("url",s));
+    toast("Copied");
+  }
   void showUrl(Tab t){
     if(t!=cur)return;
     if(!bar.hasFocus())bar.setText(t.url.equals(HOME)?"":t.url);
@@ -334,9 +378,7 @@ public class Main extends Activity {
   }
   void copy(){
     String s=bar.getText().toString();
-    if(s.isEmpty())return;
-    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("url",s));
-    toast("Copied");
+    if(!s.isEmpty())clip(s);
   }
   void paste(){
     ClipData c=getSystemService(ClipboardManager.class).getPrimaryClip();
@@ -405,13 +447,15 @@ public class Main extends Activity {
 
   static String key(String u){String s=AdBlock.site(u);return s.isEmpty()?u.split(":")[0]:s;}
   boolean blocked(String u){return has("block",key(u));}
+  boolean popups(){return sp.getBoolean("popups",true);}
   void popup(String u){
     String key=key(u);
-    if(blocked(u))return;
+    if(popups()&&blocked(u))return;
     boolean app=!u.matches("(?is)(https?|about|data|blob|javascript|file):.*");
     if(!app&&(has("allow",key)||u.startsWith("http")&&AdBlock.site(u).equals(AdBlock.site(cur.url)))){open(u);return;}
     if(ads.blocks(u,cur.url)){toast("Blocked popup: "+key);return;}
     if(app){appLink(u);return;}
+    if(!popups()){if(u.startsWith("http"))open(u);return;}
     if(asking||isFinishing())return;
     asking=true;
     Dialog d=new Dialog(this);LinearLayout p=panel("Popup blocked");
@@ -476,7 +520,7 @@ public class Main extends Activity {
     int[] ic={R.drawable.ic_back,R.drawable.ic_forward,R.drawable.ic_share,R.drawable.ic_reload};
     String[] names={"Back","Forward","Share","Refresh"};
     boolean[] on={cur.w.canGoBack(),cur.w.canGoForward(),web,true};
-    Runnable[] act={()->cur.w.goBack(),()->cur.w.goForward(),()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,cur.url),"Share")),()->cur.w.reload()};
+    Runnable[] act={()->cur.w.goBack(),()->cur.w.goForward(),()->share(cur.url),()->cur.w.reload()};
     for(int i=0;i<4;i++){
       Runnable r=act[i];
       ImageView b=ibtn(ic[i],on[i]?SUB:0xffb4b1bd,()->{d.dismiss();r.run();});
@@ -497,14 +541,18 @@ public class Main extends Activity {
       else{marks.add(cur.url,cur.w.getTitle());toast("Bookmarked");}
     });
     LinearLayout desk=item(p,d,R.drawable.ic_desktop,"Desktop site",this::desktop);
-    TextView state=text(cur.desktop?"On":"Off",13);state.setGravity(Gravity.CENTER);state.setTypeface(null,1);
-    state.setTextColor(cur.desktop?Color.WHITE:INK);state.setBackground(cur.desktop?accent(16):fill(0xffebe9f1,16));
-    desk.addView(state,dp(48),dp(30));
+    state(desk,cur.desktop);
+    state(item(p,d,R.drawable.ic_block,"Ad blocker",()->adblock(!ads.enabled)),ads.enabled);
     line(p);
     item(p,d,R.drawable.ic_filter,"Filter lists",filters::show);
-    item(p,d,R.drawable.ic_shield,"Popup rules",this::rules);
+    if(popups())item(p,d,R.drawable.ic_shield,"Popup rules",this::rules);
     item(p,d,R.drawable.ic_settings,"Settings",pages::settings);
     overlay(d,p,Gravity.TOP|Gravity.END,dp(8));
+  }
+  void state(LinearLayout row,boolean on){
+    TextView t=text(on?"On":"Off",13);t.setGravity(Gravity.CENTER);t.setTypeface(null,1);
+    t.setTextColor(on?Color.WHITE:INK);t.setBackground(on?accent(16):fill(0xffebe9f1,16));
+    row.addView(t,dp(48),dp(30));
   }
   void overlay(Dialog d,LinearLayout p,int gravity,int y){
     p.setPadding(0,dp(4),0,dp(4));

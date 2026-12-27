@@ -380,7 +380,10 @@ class Pages{
     location(g);
     slider(g,"Connections per download","conn",8,32);
     slider(g,"Simultaneous downloads","max",3,5);
-    m.group(p,"Privacy").addView(adSwitch());
+    LinearLayout privacy=m.group(p,"Privacy");
+    privacy.addView(adSwitch());
+    LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(-1,-2);gap.topMargin=m.dp(8);
+    privacy.addView(toggle("Popup blocker",m.popups(),on->m.sp.edit().putBoolean("popups",on).apply()),gap);
     LinearLayout c=m.group(p,"Clear data");
     m.row(c,R.drawable.ic_history,"Clear history","Visited and recently closed pages",()->confirm("Clear history?","This cannot be undone.",()->{
       m.history.clear();m.closed.clear();
@@ -497,12 +500,13 @@ class Pages{
     c.addView(s,sp);
     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=m.dp(8);g.addView(c,lp);
   }
-  Switch adSwitch(){
-    Switch s=new Switch(m);s.setText("Ad blocker");s.setTextSize(16);s.setTextColor(Main.INK);
+  Switch adSwitch(){return toggle("Ad blocker",m.ads.enabled,m::adblock);}
+  Switch toggle(String label,boolean checked,java.util.function.Consumer<Boolean> set){
+    Switch s=new Switch(m);s.setText(label);s.setTextSize(16);s.setTextColor(Main.INK);
     s.setBackground(m.fill(Color.WHITE,20));s.setPadding(m.dp(16),m.dp(18),m.dp(16),m.dp(18));
-    s.setChecked(m.ads.enabled);
+    s.setChecked(checked);
     tint(s);
-    s.setOnCheckedChangeListener((v,on)->m.adblock(on));
+    s.setOnCheckedChangeListener((v,on)->set.accept(on));
     return s;
   }
   static void tint(Switch s){
