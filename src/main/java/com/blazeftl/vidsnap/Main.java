@@ -67,7 +67,8 @@ public class Main extends Activity {
       JSONArray pins=new JSONArray(sp.getString("pins","[]"));
       for(int i=0;i<pins.length();i++){String u=pins.getString(i);Tab t=newTab(u,true);t.pinned=true;t.url=u;}
     }catch(JSONException e){}
-    newTab(HOME,true);
+    String link=state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0?link(getIntent()):null;
+    newTab(link!=null?link:HOME,true);
     if(!sp.getBoolean("setup",false))setup();
     for(Task t:Task.ALL)if(t.state==Task.QUEUED){Downloader.send(this,"pump");break;}
     if(getIntent().getBooleanExtra("downloads",false))pages.downloads();
@@ -180,7 +181,11 @@ public class Main extends Activity {
     Accent.load(sp);host.removeAllViews();ui();select(cur);found=0;
     for(Tab t:tabs)if(t.url.equals(HOME))t.w.reload();
   }
-  protected void onNewIntent(Intent i){super.onNewIntent(i);if(updater.status(i))return;if(i.getBooleanExtra("downloads",false))pages.downloads();}
+  protected void onNewIntent(Intent i){super.onNewIntent(i);if(updater.status(i))return;if(i.getBooleanExtra("downloads",false))pages.downloads();String u=link(i);if(u!=null){blur();newTab(u);}}
+  static String link(Intent i){
+    String u=i.getDataString();
+    return Intent.ACTION_VIEW.equals(i.getAction())&&u!=null&&u.matches("(?i)https?://.*")?u:null;
+  }
   void adblock(boolean on){ads.enabled=on;sp.edit().putBoolean("adblock",on).apply();cur.w.reload();}
 
   String scanJs="";
