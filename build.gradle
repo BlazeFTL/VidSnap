@@ -1,5 +1,7 @@
 plugins { id 'com.android.application' version '8.5.2' }
 def npe = 'v0.26.5'
+def ytdl = '0.18.1'
+def engineDir = file("$buildDir/engines")
 def appVersion = file('version.txt').text.trim()
 def (major, minor, patch) = appVersion.tokenize('.')*.toInteger()
 def shrink = (project.findProperty('shrink') ?: 'true').toString().toBoolean()
@@ -11,6 +13,7 @@ android {
     applicationId 'com.blazeftl.vidsnap'; minSdk 29; targetSdk 34
     versionCode major * 100 + minor * 10 + patch; versionName appVersion
     resValue 'string', 'npe', npe
+    resValue 'string', 'ytdl', ytdl
     if (shrink) resConfigs 'en'
   }
   splits { abi { enable true; reset(); include(*abis); universalApk abis.size() > 1 } }
@@ -22,11 +25,13 @@ android {
     }
     debug { signingConfig signingConfigs.snag }
   }
-  packagingOptions { jniLibs { useLegacyPackaging true } }
+  packagingOptions { jniLibs { useLegacyPackaging true; excludes += ['**/libpython.zip.so', '**/libffmpeg.zip.so'] } }
+  sourceSets { main { assets.srcDir new File(engineDir, 'assets') } }
   dependenciesInfo { includeInApk false; includeInBundle false }
   if (shrink) packagingOptions { resources { excludes += ['META-INF/*', 'META-INF/maven/**', 'META-INF/proguard/**', 'META-INF/com.android.tools/**', 'kotlin/**', '**/*.kotlin_*', 'DebugProbesKt.bin'] } }
   compileOptions { coreLibraryDesugaringEnabled true; sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+configurations { engineAars }
 dependencies {
   implementation 'androidx.webkit:webkit:1.11.0'
   implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
@@ -35,7 +40,41 @@ dependencies {
   implementation 'androidx.media3:media3-exoplayer-dash:1.4.1'
   implementation 'androidx.media3:media3-ui:1.4.1'
   implementation "com.github.teamnewpipe:NewPipeExtractor:$npe"
-  implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
-  implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+  implementation "io.github.junkfood02.youtubedl-android:library:$ytdl"
+  implementation "io.github.junkfood02.youtubedl-android:ffmpeg:$ytdl"
+  implementation 'org.apache.commons:commons-compress:1.12'
+  ['library', 'ffmpeg', 'common'].each { engineAars "io.github.junkfood02.youtubedl-android:$it:$ytdl@aar" }
   coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
 }
+
+tasks.register('engines') {
+  inputs.files configurations.engineAars
+  outputs.dir engineDir
+  doLast {
+    engineDir.deleteDir()
+    def files = new File(engineDir, 'files'), assets = new File(engineDir, 'assets')
+    files.mkdirs(); assets.mkdirs()
+    def lines = [], code = new StringBuilder()
+    configurations.engineAars.each { aar ->
+      def zip = new java.util.zip.ZipFile(aar)
+      zip.entries().each { e ->
+        def m = e.name =~ /jni\/([^\/]+)\/lib(python|ffmpeg)\.zip\.so/
+        if (m.matches()) {
+          byte[] b = zip.getInputStream(e).bytes
+          def name = "${m.group(2)}-${m.group(1)}.zip"
+          new File(files, name).bytes = b
+          lines << "$name ${java.security.MessageDigest.getInstance('SHA-256').digest(b).encodeHex()} ${b.length}"
+        } else if (e.name == 'classes.jar') {
+          def jar = new java.util.zip.ZipInputStream(zip.getInputStream(e))
+          while (jar.nextEntry != null) code.append(new String(jar.readAllBytes(), 'ISO-8859-1'))
+        }
+      }
+      zip.close()
+    }
+    ['youtubedl-android', 'pythonLibVersion', 'ffmpegLibVersion'].each {
+      if (code.indexOf(it) < 0) throw new GradleException("youtubedl-android internals changed: $it")
+    }
+    new File(assets, 'engines.txt').text = lines.sort().join('\n')
+  }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'engines' }

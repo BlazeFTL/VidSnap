@@ -67,7 +67,8 @@ class Pages{
     String page=m.cur.url,site=Ytdl.site(page);
     boolean pick=fixed==null&&m.sp.getBoolean("ytdl_"+site,site.equals("meta")),hide=fixed==null&&m.sp.getBoolean("hide",false);
     int sort=fixed==null?m.sp.getInt("sort",0):0;
-    List<Media.Item> got=pick?Ytdl.get(m,page,m.cur.ua):found;
+    boolean need=pick&&!Packs.ready(m);
+    List<Media.Item> got=need?new ArrayList<>():pick?Ytdl.get(m,page,m.cur.ua):found;
     boolean fall=pick&&got!=null&&got.isEmpty()&&!found.isEmpty(),yt=pick&&!fall;
     List<Media.Item> items=Ytdl.arrange(fall?found:got,sort,hide);
     Dialog d=old!=null?old:new Dialog(m);
@@ -132,6 +133,10 @@ class Pages{
       eng.addView(pill(site.equals("yt")?"NewPipe":"VidSnap",!yt,()->{m.sp.edit().putBoolean("ytdl_"+site,false).apply();again.run();}),weight(m.dp(40),0));
       eng.addView(pill("yt-dlp",yt,()->{m.sp.edit().putBoolean("ytdl_"+site,true).apply();Ytdl.retry(page);again.run();}),weight(m.dp(40),8));
       body.addView(eng);
+      if(need){
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,m.dp(40));np.topMargin=m.dp(8);
+        body.addView(pill("Download yt-dlp",false,()->{d.dismiss();engine(false,null);}),np);
+      }
     }
     if(!items.isEmpty())body.addView(header(fixed==null?"Quality":"File"));
     else if(yt&&got==null){
@@ -156,9 +161,9 @@ class Pages{
         details.get(k).setText(join(i.w>0?i.w+"×"+i.h:null,size(i),ext(i,fixed).toUpperCase(),i.hls?i.url.contains("#dash=")?"DASH":"HLS":null,
           time(i.secs),i.silent&&i.audio==null?"No audio":null));
       }
-      if(items.isEmpty()){info.setText(!yt?"Nothing detected. Play the video first.":got==null?"Loading formats…":Ytdl.error(page));return;}
+      if(items.isEmpty()){info.setText(need?"yt-dlp is not downloaded.":!yt?"Nothing detected. Play the video first.":got==null?"Loading formats…":Ytdl.error(page));return;}
       Media.Item i=items.get(sel[0]);
-      info.setText(join(fall?"yt-dlp failed":null,i.w>0?i.w+"×"+i.h:i.label(),size(i),time(i.secs),Uri.parse(i.url).getHost()));
+      info.setText(join(fall?need?"yt-dlp not downloaded":"yt-dlp failed":null,i.w>0?i.w+"×"+i.h:i.label(),size(i),time(i.secs),Uri.parse(i.url).getHost()));
       suffix.setText("."+ext(i,fixed));
     };
     for(int k=0;k<items.size();k++){
@@ -424,9 +429,47 @@ class Pages{
   }
   static TextView subtitle(LinearLayout row){return (TextView)((LinearLayout)row.getChildAt(1)).getChildAt(1);}
   String ytSub(){
-    if(Engines.ytBusy)return "Updating…";
-    String v=com.yausername.youtubedl_android.YoutubeDL.getInstance().version(m);
-    return v==null?"Bundled version":"Version "+v;
+    if(Engines.ytBusy||Packs.busy)return "Updating…";
+    if(!Packs.ready(m))return "Not downloaded";
+    return "Version "+com.yausername.youtubedl_android.YoutubeDL.getInstance().version(m)+" · "+Packs.CHANNELS[m.sp.getInt("channel",0)];
+  }
+  void engine(boolean first,Runnable closed){
+    Dialog d=m.screen();LinearLayout p=m.page(d,"yt-dlp engine");
+    p.addView(muted("Needed for yt-dlp sites such as Instagram and Facebook. YouTube (NewPipe) and VidSnap downloads work without it.",14));
+    LinearLayout g=m.group(p,"Update channel"),r=new LinearLayout(m);g.addView(r);
+    Runnable chips=new Runnable(){public void run(){
+      r.removeAllViews();
+      for(int k=0;k<Packs.CHANNELS.length;k++){
+        int n=k;
+        r.addView(pill(Packs.CHANNELS[k],n==m.sp.getInt("channel",0),()->{
+          if(Packs.busy||Engines.ytBusy)return;
+          m.sp.edit().putInt("channel",n).apply();run();
+          m.engines.ytdl(true,null);
+        }),weight(m.dp(40),k==0?0:8));
+      }
+    }};
+    chips.run();
+    TextView info=muted("",13);info.setPadding(m.dp(4),m.dp(16),0,m.dp(4));p.addView(info);
+    Wave wave=new Wave(m);p.addView(wave,-1,m.dp(16));
+    TextView go=m.filled(p,R.drawable.ic_download,"Download",()->{
+      if(!Packs.ready(m))Packs.install(m);
+      else if(first)d.dismiss();
+      else m.engines.ytdl(true,null);
+    });
+    TextView skip=m.text("",13);skip.setTextColor(Main.P);skip.setGravity(Gravity.END);skip.setOnClickListener(v->d.dismiss());p.addView(skip,-1,-2);
+    d.setOnDismissListener(x->{if(closed!=null)closed.run();});
+    new Runnable(){public void run(){
+      if(!d.isShowing())return;
+      boolean busy=Packs.busy||Engines.ytBusy,ready=!busy&&Packs.ready(m);
+      go.setEnabled(!busy);go.setAlpha(busy?.4f:1f);
+      go.setText(busy?"Downloading…":ready?first?"Continue":"Check for update":(Packs.error!=null?"Retry":"Download")+" (~"+(Packs.bytes(m)>>20)+" MB)");
+      info.setText(Packs.busy?(int)(Packs.frac*100)+"%":ready?ytSub():Packs.error!=null?"Failed: "+Packs.error:"Not downloaded");
+      wave.setVisibility(busy?View.VISIBLE:View.INVISIBLE);
+      if(busy)wave.set(Packs.frac,true);
+      skip.setText(busy?"Continue in background":"Skip for now");
+      skip.setVisibility(ready?View.GONE:View.VISIBLE);
+      m.h.postDelayed(this,250);
+    }}.run();
   }
   String npeSub(){
     String cur=m.getString(R.string.npe),last=m.sp.getString("npeVer","");
@@ -434,9 +477,9 @@ class Pages{
   }
   void engines(LinearLayout p){
     LinearLayout g=m.group(p,"Engines (checked weekly)");
-    LinearLayout y=m.row(g,R.drawable.ic_reload,"Update yt-dlp",ytSub(),()->{});
+    LinearLayout y=m.row(g,R.drawable.ic_reload,"yt-dlp",ytSub(),()->{});
     TextView ys=subtitle(y);
-    y.setOnClickListener(v->{ys.setText("Updating…");m.engines.ytdl(true,()->ys.setText(ytSub()));});
+    y.setOnClickListener(v->engine(false,()->ys.setText(ytSub())));
     LinearLayout n=m.row(g,R.drawable.ic_info,"NewPipeExtractor",npeSub(),()->{});
     TextView ns=subtitle(n);
     n.setOnClickListener(v->{ns.setText("Checking…");m.engines.extractor(true,()->ns.setText(npeSub()));});

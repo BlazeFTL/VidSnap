@@ -629,7 +629,7 @@ public class Main extends Activity {
     skip.setTextColor(P);skip.setGravity(Gravity.END);skip.setPadding(dp(16),dp(12),dp(16),dp(4));skip.setOnClickListener(v->d.dismiss());
     TextView next=filled(p,R.drawable.ic_check,"Continue",()->{if(ads.db!=null)d.dismiss();else ads.update(false);});
     p.addView(skip,-1,-2);
-    d.setOnDismissListener(x->{resumed=null;sp.edit().putBoolean("setup",true).apply();});
+    d.setOnDismissListener(x->{resumed=null;sp.edit().putBoolean("setup",true).apply();if(!isFinishing()&&!Packs.ready(this))pages.engine(true,null);});
     new Runnable(){public void run(){
       if(!d.isShowing())return;
       boolean busy=ads.busy(),ready=ads.db!=null;

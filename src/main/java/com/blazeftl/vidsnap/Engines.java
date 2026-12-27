@@ -14,12 +14,13 @@ class Engines{
     long now=System.currentTimeMillis();
     if(!m.sp.getBoolean("setup",false)||now-tried<3600000)return;
     tried=now;
-    if(now-m.sp.getLong("dlpLast",0)>=WEEK)ytdl(false,null);
+    if(now-m.sp.getLong("dlpLast",0)>=WEEK&&Packs.ready(m))ytdl(false,null);
     if(now-m.sp.getLong("npeLast",0)>=WEEK)extractor(false,null);
   }
 
   void ytdl(boolean manual,Runnable done){
-    if(ytBusy)return;
+    if(ytBusy||Packs.busy)return;
+    if(!Packs.ready(m)){if(done!=null)done.run();return;}
     if(!Downloader.JOBS.isEmpty()){
       if(manual)m.toast("Wait for downloads to finish");
       if(done!=null)done.run();

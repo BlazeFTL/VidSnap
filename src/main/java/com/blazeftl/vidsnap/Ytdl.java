@@ -22,13 +22,16 @@ class Ytdl{
 
   static synchronized void init(Context c)throws Exception{
     if(init)return;
+    if(!Packs.libs(c))throw new IOException("yt-dlp is not downloaded. Open Settings.");
     YoutubeDL.getInstance().init(c);
     FFmpeg.getInstance().init(c);
     init=true;
   }
   static synchronized boolean update(Context c)throws Exception{
     init(c);
-    Object s=YoutubeDL.getInstance().updateYoutubeDL(c,YoutubeDL.UpdateChannel._STABLE);
+    int n=c.getSharedPreferences("p",0).getInt("channel",0);
+    YoutubeDL.UpdateChannel channel=n==1?YoutubeDL.UpdateChannel._NIGHTLY:n==2?YoutubeDL.UpdateChannel._MASTER:YoutubeDL.UpdateChannel._STABLE;
+    Object s=YoutubeDL.getInstance().updateYoutubeDL(c,channel);
     c.getSharedPreferences("p",0).edit().putLong("dlpLast",System.currentTimeMillis()).apply();
     return "DONE".equals(String.valueOf(s));
   }
