@@ -34,9 +34,9 @@ public class Main extends Activity {
   static final int INK=0xff1c1b22,SUB=0xff49454f,LINE=0xffcac4d0;
   static final String HOME="file:///android_asset/home.html";
   static final String WIDE="(()=>{let m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m)}m.content='width=1100'})()";
-  static final String[][] ENGINES={{"Google","https://www.google.com/search?q="},{"Bing","https://www.bing.com/search?q="},{"DuckDuckGo","https://duckduckgo.com/?q="},
-    {"Perplexity","https://www.perplexity.ai/search?q="},{"Wikipedia","https://en.wikipedia.org/wiki/Special:Search?search="}};
-  static final int[] TINT={0xff4285f4,0xff00809d,0xffde5833,0xff20808d,0xff222222};
+  static final String[][] ENGINES={{"Google","https://www.google.com/search?q=","google.com"},{"Bing","https://www.bing.com/search?q=","bing.com"},
+    {"DuckDuckGo","https://duckduckgo.com/?q=","duckduckgo.com"},{"Perplexity","https://www.perplexity.ai/search?q=","perplexity.ai"},
+    {"Wikipedia","https://en.wikipedia.org/wiki/Special:Search?search=","wikipedia.org"}};
   static class Tab{WebView w;volatile String url=HOME,ua;String mobileUa;boolean pinned,desktop,lazy;String title;Bitmap shot;final Media media=new Media();}
   Store history,marks;final List<String[]> closed=new ArrayList<>();
   final TabsPage tabsPage=new TabsPage(this);
@@ -127,11 +127,12 @@ public class Main extends Activity {
     bar.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
     bar.setImeOptions(EditorInfo.IME_ACTION_GO);
     bar.setBackground(null);bar.setPadding(dp(10),0,dp(4),0);
-    LinearLayout field=new LinearLayout(this);field.setGravity(Gravity.CENTER_VERTICAL);field.setBackground(box(14));field.setPadding(dp(4),0,dp(2),0);
-    LinearLayout pick=new LinearLayout(this);pick.setGravity(Gravity.CENTER_VERTICAL);pick.setPadding(dp(8),0,dp(2),0);
-    pick.addView(logo(engine()),dp(24),dp(24));pick.addView(img(R.drawable.ic_down,SUB),dp(16),dp(16));
+    LinearLayout field=new LinearLayout(this);field.setGravity(Gravity.CENTER_VERTICAL);field.setBackground(box(14));field.setPadding(dp(4),0,dp(2),0);field.setClipToPadding(false);
+    LinearLayout pick=new LinearLayout(this);pick.setGravity(Gravity.CENTER_VERTICAL);pick.setPadding(dp(7),0,dp(3),0);
+    pick.setBackground(ripple(fill(TONAL,16)));
+    pick.addView(logo(engine()),dp(20),dp(20));pick.addView(img(R.drawable.ic_expand,SUB),dp(18),dp(18));
     pick.setContentDescription("Search engine");pick.setOnClickListener(v->engineMenu(pick));
-    field.addView(pick,-2,-1);
+    field.addView(pick,-2,dp(32));
     field.addView(bar,new LinearLayout.LayoutParams(0,-1,1));
     wipe=ibtn(R.drawable.ic_close,SUB,()->bar.setText(""));wipe.setContentDescription("Clear");
     reload=ibtn(R.drawable.ic_reload,SUB,()->cur.w.reload());reload.setContentDescription("Refresh");
@@ -598,24 +599,37 @@ public class Main extends Activity {
   }
 
   int engine(){return sp.getInt("engine",2);}
-  TextView logo(int i){
-    TextView t=text(ENGINES[i][0].substring(0,1),13);t.setTextColor(Color.WHITE);t.setTypeface(null,1);
-    t.setGravity(Gravity.CENTER);t.setPadding(0,0,0,0);t.setBackground(fill(TINT[i],12));return t;
+  ImageView logo(int i){
+    ImageView v=img(R.drawable.ic_search,SUB);
+    java.io.File f=new java.io.File(getFilesDir(),"engine"+i+".png");
+    Bitmap saved=android.graphics.BitmapFactory.decodeFile(f.getPath());
+    if(saved!=null){v.setImageBitmap(saved);return v;}
+    new Thread(()->{
+      try(InputStream in=new java.net.URL("https://www.google.com/s2/favicons?sz=128&domain="+ENGINES[i][2]).openStream()){
+        Bitmap b=android.graphics.BitmapFactory.decodeStream(in);
+        if(b==null)return;
+        java.io.File tmp=java.io.File.createTempFile("engine",null,getFilesDir());
+        try(java.io.OutputStream o=new java.io.FileOutputStream(tmp)){b.compress(Bitmap.CompressFormat.PNG,100,o);}
+        tmp.renameTo(f);
+        h.post(()->v.setImageBitmap(b));
+      }catch(java.io.IOException e){}
+    }).start();
+    return v;
   }
   void engineMenu(ViewGroup chip){
     Dialog d=track(new Dialog(this));d.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout p=column();
-    TextView head=text("Search with:",14);head.setPadding(dp(16),dp(12),dp(16),dp(8));p.addView(head);
+    TextView head=text("Search with",13);head.setTextColor(SUB);head.setPadding(dp(16),dp(12),dp(16),dp(8));p.addView(head);
     for(int i=0;i<ENGINES.length;i++){
       int n=i;
       LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(16),0,dp(12),0);
-      r.addView(logo(i),dp(24),dp(24));
+      r.addView(logo(i),dp(22),dp(22));
       TextView t=text(ENGINES[i][0],16);t.setPadding(dp(18),0,0,0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
       if(i==engine())r.addView(img(R.drawable.ic_check,P),dp(20),dp(20));
-      r.setBackground(ripple(fill(MENU,0)));
+      r.setBackground(ripple(fill(i==engine()?TONAL:MENU,0)));
       r.setOnClickListener(v->{
         d.dismiss();sp.edit().putInt("engine",n).apply();
-        chip.removeViewAt(0);chip.addView(logo(n),0,new LinearLayout.LayoutParams(dp(24),dp(24)));
+        chip.removeViewAt(0);chip.addView(logo(n),0,new LinearLayout.LayoutParams(dp(20),dp(20)));
       });
       p.addView(r,-1,dp(48));
     }
