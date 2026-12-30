@@ -34,7 +34,10 @@ public class Main extends Activity {
   static final int INK=0xff1c1b22,SUB=0xff49454f,LINE=0xffcac4d0;
   static final String HOME="file:///android_asset/home.html";
   static final String WIDE="(()=>{let m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m)}m.content='width=1100'})()";
-  static class Tab{WebView w;volatile String url=HOME,ua;String mobileUa;boolean pinned,desktop;Bitmap shot;final Media media=new Media();}
+  static final String[][] ENGINES={{"Google","https://www.google.com/search?q="},{"Bing","https://www.bing.com/search?q="},{"DuckDuckGo","https://duckduckgo.com/?q="},
+    {"Perplexity","https://www.perplexity.ai/search?q="},{"Wikipedia","https://en.wikipedia.org/wiki/Special:Search?search="}};
+  static final int[] TINT={0xff4285f4,0xff00809d,0xffde5833,0xff20808d,0xff222222};
+  static class Tab{WebView w;volatile String url=HOME,ua;String mobileUa;boolean pinned,desktop,lazy;String title;Bitmap shot;final Media media=new Media();}
   Store history,marks;final List<String[]> closed=new ArrayList<>();
   final TabsPage tabsPage=new TabsPage(this);
   ImageView wipe,reload;ScrollView drop;LinearLayout dropList;
@@ -69,12 +72,22 @@ public class Main extends Activity {
     catch(java.io.IOException e){}
     ui();
     requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
+    boolean keep=sp.getBoolean("restore",true);
     try{
       JSONArray pins=new JSONArray(sp.getString("pins","[]"));
-      for(int i=0;i<pins.length();i++){String u=pins.getString(i);Tab t=newTab(u,true);t.pinned=true;t.url=u;}
+      for(int i=0;i<pins.length();i++)newTab(pins.getString(i),true,false,true).pinned=true;
+      JSONArray old=new JSONArray(keep?sp.getString("tabs","[]"):"[]");
+      for(int i=0;i<old.length();i++){JSONArray e=old.getJSONArray(i);newTab(e.getString(0),true,false,true).title=e.getString(1);}
     }catch(JSONException e){}
     String link=state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0?link(getIntent()):null;
-    newTab(link!=null?link:HOME,true);
+    if(link!=null)newTab(link,true);
+    else if(!keep||tabs.isEmpty())newTab(HOME,true);
+    else{
+      Tab last=tabs.get(tabs.size()-1);
+      if(state!=null||!sp.getBoolean("startnew",false))select(tabs.get(Math.max(0,Math.min(sp.getInt("tab",0),tabs.size()-1))));
+      else if(!last.pinned&&last.url.equals(HOME))select(last);
+      else newTab(HOME,true);
+    }
     if(!sp.getBoolean("setup",false))setup();
     for(Task t:Task.ALL)if(t.state==Task.QUEUED){Downloader.send(this,"pump");break;}
     if(getIntent().getBooleanExtra("downloads",false))pages.downloads();
@@ -114,8 +127,11 @@ public class Main extends Activity {
     bar.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
     bar.setImeOptions(EditorInfo.IME_ACTION_GO);
     bar.setBackground(null);bar.setPadding(dp(10),0,dp(4),0);
-    LinearLayout field=new LinearLayout(this);field.setGravity(Gravity.CENTER_VERTICAL);field.setBackground(box(14));field.setPadding(dp(12),0,dp(2),0);
-    field.addView(img(R.drawable.ic_search,SUB),dp(22),dp(22));
+    LinearLayout field=new LinearLayout(this);field.setGravity(Gravity.CENTER_VERTICAL);field.setBackground(box(14));field.setPadding(dp(4),0,dp(2),0);
+    LinearLayout pick=new LinearLayout(this);pick.setGravity(Gravity.CENTER_VERTICAL);pick.setPadding(dp(8),0,dp(2),0);
+    pick.addView(logo(engine()),dp(24),dp(24));pick.addView(img(R.drawable.ic_down,SUB),dp(16),dp(16));
+    pick.setContentDescription("Search engine");pick.setOnClickListener(v->engineMenu(pick));
+    field.addView(pick,-2,-1);
     field.addView(bar,new LinearLayout.LayoutParams(0,-1,1));
     wipe=ibtn(R.drawable.ic_close,SUB,()->bar.setText(""));wipe.setContentDescription("Clear");
     reload=ibtn(R.drawable.ic_reload,SUB,()->cur.w.reload());reload.setContentDescription("Refresh");
@@ -232,8 +248,9 @@ public class Main extends Activity {
 
   Tab newTab(String url){return newTab(url,false);}
   Tab newTab(String url,boolean end){return newTab(url,end,true);}
-  Tab newTab(String url,boolean end,boolean front){
-    Tab t=new Tab();
+  Tab newTab(String url,boolean end,boolean front){return newTab(url,end,front,false);}
+  Tab newTab(String url,boolean end,boolean front,boolean lazy){
+    Tab t=new Tab();t.lazy=lazy;
     WebView w=t.w=new WebView(this);
     WebSettings s=w.getSettings();
     s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
@@ -254,12 +271,16 @@ public class Main extends Activity {
     if(early)WebViewCompat.addDocumentStartJavaScript(w,startJs,Collections.singleton("*"));
     w.setOnLongClickListener(v->held(w));
     w.setDownloadListener((u,agent,cd,mime,len)->{
-      if(!u.startsWith("http"))return;
-      String name=URLUtil.guessFileName(u,cd,mime);
+      if(!u.startsWith("http")){toast("Can't download "+u.split(":")[0]+": files yet");return;}
+      String name=fileName(u,cd,mime);
       int dot=name.lastIndexOf('.');
       String ext=dot>0?name.substring(dot+1):"bin";
       Media.Item i=new Media.Item(u,t.url,agent,len,false);i.name=ext.toUpperCase();
-      pages.sheet(Collections.singletonList(i),Collections.emptyList(),t.media,dot>0?name.substring(0,dot):name,ext);
+      boolean blank=w.copyBackForwardList().getSize()==0;
+      h.post(()->{
+        if(blank&&tabs.size()>1)close(t);
+        pages.sheet(Collections.singletonList(i),Collections.emptyList(),t.media,dot>0?name.substring(0,dot):name,ext);
+      });
     });
     w.setWebViewClient(new WebViewClient(){
       public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
@@ -277,7 +298,8 @@ public class Main extends Activity {
       }
       public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
         String u=r.getUrl().toString();
-        if(u.startsWith("file:"))return false;
+        if(t.url.equals(HOME)&&u.startsWith("https://duckduckgo.com/?q=")&&engine()!=2){v.loadUrl(ENGINES[engine()][1]+u.substring(26));return true;}
+        if(u.matches("(?is)(file|data|blob|about|javascript):.*"))return false;
         if(!u.startsWith("http")){popup(u);return true;}
         if(!r.isForMainFrame()||has("allow",AdBlock.site(u)))return false;
         if(popups()&&blocked(u)||ads.blocks(u,t.url)){toast("Blocked: "+AdBlock.host(u));return true;}
@@ -318,8 +340,20 @@ public class Main extends Activity {
     tabs.add(end?tabs.size():Math.max(tabs.indexOf(cur)+1,pins()),t);
     if(front)select(t);
     else{w.layout(0,0,host.getWidth(),host.getHeight());t.url=url;count.setText(""+tabs.size());}
-    w.loadUrl(url);
+    if(!lazy)w.loadUrl(url);
     return t;
+  }
+
+  static String fileName(String u,String cd,String mime){
+    if(cd!=null){
+      java.util.regex.Matcher x=java.util.regex.Pattern.compile("(?i)filename\\*\\s*=\\s*[^']*'[^']*'([^;]+)").matcher(cd);
+      if(x.find())return Uri.decode(x.group(1).trim());
+      x=java.util.regex.Pattern.compile("(?i)filename\\s*=\\s*(\"([^\"]*)\"|[^;]+)").matcher(cd);
+      if(x.find())return (x.group(2)!=null?x.group(2):x.group(1)).trim();
+    }
+    String last=Uri.parse(u).getLastPathSegment();
+    if(last!=null&&last.matches("(?i).+\\.(?!php|aspx?|jsp|cgi|html?)[a-z0-9]{1,5}"))return last;
+    return URLUtil.guessFileName(u,cd,mime);
   }
 
   boolean held(WebView w){
@@ -411,7 +445,7 @@ public class Main extends Activity {
   String name(Tab t){
     if(t.url.equals(HOME))return "New tab";
     String n=t.w.getTitle();
-    return n==null||n.isEmpty()?t.url:n;
+    return n!=null&&!n.isEmpty()?n:t.title!=null?t.title:t.url;
   }
   void shot(Tab t){
     int w=t.w.getWidth(),h=t.w.getHeight();
@@ -428,14 +462,15 @@ public class Main extends Activity {
     tabs.remove(t);t.pinned=on;tabs.add(pins(),t);savePins();
   }
   void savePins(){
-    JSONArray a=new JSONArray();
-    for(Tab t:tabs)if(t.pinned)a.put(t.url);
-    sp.edit().putString("pins",a.toString()).apply();
+    JSONArray a=new JSONArray(),all=new JSONArray();
+    for(Tab t:tabs)if(t.pinned)a.put(t.url);else all.put(new JSONArray().put(t.url).put(name(t)));
+    sp.edit().putString("pins",a.toString()).putString("tabs",all.toString()).putInt("tab",tabs.indexOf(cur)).apply();
   }
   void select(Tab t){
     exitFull();
     if(cur!=null&&cur!=t&&tabs.contains(cur))shot(cur);
     cur=t;host.removeAllViews();host.addView(t.w,-1,-1);undrag();
+    if(t.lazy){t.lazy=false;t.w.loadUrl(t.url);}
     bar.clearFocus();showUrl(t);count.setText(""+tabs.size());prog.setVisibility(View.INVISIBLE);
   }
   void close(Tab t){
@@ -452,7 +487,7 @@ public class Main extends Activity {
   void go(String q){
     q=q.trim();
     if(q.isEmpty())return;
-    if(!q.matches("(?i)https?://.*"))q=q.contains(".")&&!q.contains(" ")?"https://"+q:"https://duckduckgo.com/?q="+Uri.encode(q);
+    if(!q.matches("(?i)https?://.*"))q=q.contains(".")&&!q.contains(" ")?"https://"+q:ENGINES[engine()][1]+Uri.encode(q);
     blur();cur.w.loadUrl(q);
   }
   public void onBackPressed(){
@@ -500,6 +535,7 @@ public class Main extends Activity {
   boolean blocked(String u){return has("block",key(u));}
   boolean popups(){return sp.getBoolean("popups",true);}
   void popup(String u){
+    if(u.matches("(?is)(data|blob|about|javascript):.*"))return;
     String key=key(u);
     if(popups()&&blocked(u))return;
     boolean app=!u.matches("(?is)(https?|about|data|blob|javascript|file):.*");
@@ -561,6 +597,30 @@ public class Main extends Activity {
     }catch(Exception e){toast("No app for this link");}
   }
 
+  int engine(){return sp.getInt("engine",2);}
+  TextView logo(int i){
+    TextView t=text(ENGINES[i][0].substring(0,1),13);t.setTextColor(Color.WHITE);t.setTypeface(null,1);
+    t.setGravity(Gravity.CENTER);t.setPadding(0,0,0,0);t.setBackground(fill(TINT[i],12));return t;
+  }
+  void engineMenu(ViewGroup chip){
+    Dialog d=track(new Dialog(this));d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout p=column();
+    TextView head=text("Search with:",14);head.setPadding(dp(16),dp(12),dp(16),dp(8));p.addView(head);
+    for(int i=0;i<ENGINES.length;i++){
+      int n=i;
+      LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(16),0,dp(12),0);
+      r.addView(logo(i),dp(24),dp(24));
+      TextView t=text(ENGINES[i][0],16);t.setPadding(dp(18),0,0,0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+      if(i==engine())r.addView(img(R.drawable.ic_check,P),dp(20),dp(20));
+      r.setBackground(ripple(fill(MENU,0)));
+      r.setOnClickListener(v->{
+        d.dismiss();sp.edit().putInt("engine",n).apply();
+        chip.removeViewAt(0);chip.addView(logo(n),0,new LinearLayout.LayoutParams(dp(24),dp(24)));
+      });
+      p.addView(r,-1,dp(48));
+    }
+    overlay(d,p,Gravity.TOP|Gravity.START,dp(52));
+  }
   void tabPage(){blur();tabsPage.show();}
   void menu(){
     blur();

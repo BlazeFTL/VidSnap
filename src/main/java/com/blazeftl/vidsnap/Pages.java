@@ -82,8 +82,9 @@ class Pages{
     LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(m.dp(32),m.dp(4));
     hp.gravity=Gravity.CENTER_HORIZONTAL;hp.bottomMargin=m.dp(14);root.addView(handle,hp);
 
+    boolean pics=fixed==null||fixed.matches("(?i)mp4|webm|m4v|mov|mkv|mp3|m4a");
     LinearLayout head=new LinearLayout(m);head.setGravity(Gravity.CENTER_VERTICAL);
-    head.addView(tile(R.drawable.ic_movie),m.dp(52),m.dp(52));
+    head.addView(tile(pics?R.drawable.ic_movie:R.drawable.ic_download),m.dp(52),m.dp(52));
     LinearLayout hc=m.column(),titleRow=new LinearLayout(m);titleRow.setGravity(Gravity.CENTER_VERTICAL);
     titleRow.addView(m.text("Download",20),weight(-2,0));hc.addView(titleRow);
     TextView info=muted("",13);hc.addView(info);
@@ -148,7 +149,6 @@ class Pages{
     List<LinearLayout> cards=new ArrayList<>();
     List<TextView> names=new ArrayList<>(),details=new ArrayList<>();
     List<ImageView> checks=new ArrayList<>(),thumbs=new ArrayList<>();
-    boolean pics=fixed==null||fixed.matches("(?i)mp4|webm|m4v|mov|mkv|mp3|m4a");
     Runnable paint=()->{
       for(int k=0;k<items.size();k++){
         Media.Item i=items.get(k);boolean on=k==sel[0];
@@ -385,6 +385,10 @@ class Pages{
     location(g);
     slider(g,"Connections per download","conn",8,32);
     slider(g,"Simultaneous downloads","max",3,5);
+    LinearLayout start=m.group(p,"Tabs");
+    start.addView(toggle("Restore tabs on startup",m.sp.getBoolean("restore",true),on->m.sp.edit().putBoolean("restore",on).apply()));
+    LinearLayout.LayoutParams below=new LinearLayout.LayoutParams(-1,-2);below.topMargin=m.dp(8);
+    start.addView(toggle("Open a new tab on startup",m.sp.getBoolean("startnew",false),on->m.sp.edit().putBoolean("startnew",on).apply()),below);
     LinearLayout privacy=m.group(p,"Privacy");
     privacy.addView(adSwitch());
     LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(-1,-2);gap.topMargin=m.dp(8);
