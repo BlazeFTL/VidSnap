@@ -9,6 +9,13 @@ d=P(B.page(h,JSON.stringify(up)));
 __S__
 if(d.s.length)snagRun(d.s);
 
+doc.addEventListener('fullscreenchange',()=>{
+  const e=doc.fullscreenElement,v=e&&(e.tagName==='VIDEO'?e:e.querySelector('video'));
+  if(!v)return;
+  const f=()=>{if(v.videoWidth)B.video(v.videoWidth,v.videoHeight)};
+  f();v.addEventListener('loadedmetadata',f,{once:true});
+},true);
+
 const collapse=e=>{
   const t=e.target,s=t&&(t.currentSrc||t.src);
   if(typeof s==='string'&&/^(http|ws)/.test(s)&&/^(IMG|IFRAME|EMBED|OBJECT)$/.test(t.tagName)&&(e.type==='error'||t.tagName==='IFRAME')&&B.blocked(s,location.href,t.tagName))t.style.setProperty('display','none','important');

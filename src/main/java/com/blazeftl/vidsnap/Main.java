@@ -2,6 +2,7 @@ package com.blazeftl.vidsnap;
 
 import android.app.*;
 import android.content.*;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -41,6 +42,8 @@ public class Main extends Activity {
   final Handler h=new Handler(Looper.getMainLooper());
   Tab cur;WebView trap;FrameLayout host;EditText bar;TextView count,badge;FrameLayout dl;Wave prog;int found;final Pages pages=new Pages(this);AdBlock ads;SharedPreferences sp;boolean asking;Runnable resumed;final Filters filters=new Filters(this);final Updater updater=new Updater(this);final Engines engines=new Engines(this);
   Runnable picked;
+  View custom;WebChromeClient.CustomViewCallback exit;
+  static final int LIGHT=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
   final Set<Dialog> dialogs=Collections.newSetFromMap(new WeakHashMap<>());
   <T extends Dialog> T track(T d){dialogs.add(d);return d;}
   void closeDialogs(){for(Dialog d:new ArrayList<>(dialogs))if(d.isShowing())d.dismiss();}
@@ -104,7 +107,7 @@ public class Main extends Activity {
   }
   void ui(){
     getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
-    getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    getWindow().getDecorView().setSystemUiVisibility(LIGHT);
     LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);
     LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(4),dp(4),dp(4),0);
     bar=new EditText(this);bar.setSingleLine();bar.setHint("Search or enter address");bar.setSelectAllOnFocus(true);bar.setTextSize(15);
@@ -153,7 +156,8 @@ public class Main extends Activity {
       public void onTextChanged(CharSequence s,int a,int b,int c){barState();suggest();}
       public void afterTextChanged(Editable e){}
     });
-    root.addView(top);root.addView(prog,-1,dp(10));root.addView(status(false,null));root.addView(mid,new LinearLayout.LayoutParams(-1,0,1));
+    SwipeBar head=new SwipeBar(this);head.addView(top);head.addView(prog,-1,dp(10));
+    root.addView(head);root.addView(status(false,null));root.addView(mid,new LinearLayout.LayoutParams(-1,0,1));
     setContentView(root);
   }
   void drag(View fab){
@@ -194,6 +198,7 @@ public class Main extends Activity {
   String scanJs="";
 
   final Runnable tick=new Runnable(){public void run(){
+    if(!detect()){dl.setVisibility(View.GONE);found=0;h.postDelayed(this,1000);return;}
     Tab t=cur;String ua=t.w.getSettings().getUserAgentString();
     t.media.tube(t.url);
     if(t.media.error!=null){toast(t.media.error);t.media.error=null;}
@@ -243,6 +248,7 @@ public class Main extends Activity {
       @JavascriptInterface public String page(String host,String up){return ads.page(host,up);}
       @JavascriptInterface public boolean blocked(String url,String page,String tag){return ads.blocked(url,page,tag);}
       @JavascriptInterface public String generic(String host,String tokens){return ads.generic(host,tokens);}
+      @JavascriptInterface public void video(int vw,int vh){h.post(()->{if(custom!=null&&t==cur)setRequestedOrientation(vh>vw?ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);});}
     },bridge);
     boolean early=WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
     if(early)WebViewCompat.addDocumentStartJavaScript(w,startJs,Collections.singleton("*"));
@@ -261,6 +267,7 @@ public class Main extends Activity {
         if(!r.isForMainFrame()&&u.startsWith("http")){
           WebResourceResponse no=filter(r,t.url);
           if(no!=null)return no;
+          if(!detect())return null;
           String ref=r.getRequestHeaders().get("Referer");
           if(ref==null)ref=t.url;
           if(Media.looks(Media.full(u)))t.media.probe(u,ref,t.ua);
@@ -290,6 +297,8 @@ public class Main extends Activity {
       }
     });
     w.setWebChromeClient(new WebChromeClient(){
+      public void onShowCustomView(View v,CustomViewCallback c){enterFull(v,c);}
+      public void onHideCustomView(){exitFull();}
       public void onReceivedTitle(WebView v,String title){history.title(v.getUrl(),title);}
       public void onProgressChanged(WebView v,int p){
         if(t!=cur)return;
@@ -424,6 +433,7 @@ public class Main extends Activity {
     sp.edit().putString("pins",a.toString()).apply();
   }
   void select(Tab t){
+    exitFull();
     if(cur!=null&&cur!=t&&tabs.contains(cur))shot(cur);
     cur=t;host.removeAllViews();host.addView(t.w,-1,-1);undrag();
     bar.clearFocus();showUrl(t);count.setText(""+tabs.size());prog.setVisibility(View.INVISIBLE);
@@ -446,7 +456,40 @@ public class Main extends Activity {
     blur();cur.w.loadUrl(q);
   }
   public void onBackPressed(){
-    if(bar.hasFocus())blur();else if(cur.w.canGoBack())cur.w.goBack();else if(tabs.size()>1&&!cur.pinned)close(cur);else super.onBackPressed();
+    if(custom!=null)exitFull();else if(bar.hasFocus())blur();else if(cur.w.canGoBack())cur.w.goBack();else if(tabs.size()>1&&!cur.pinned)close(cur);else super.onBackPressed();
+  }
+
+  void enterFull(View v,WebChromeClient.CustomViewCallback c){
+    if(custom!=null){c.onCustomViewHidden();return;}
+    blur();custom=v;exit=c;v.setBackgroundColor(Color.BLACK);
+    ((ViewGroup)getWindow().getDecorView()).addView(v,-1,-1);
+    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    immersive(true);
+  }
+  void exitFull(){
+    if(custom==null)return;
+    ((ViewGroup)getWindow().getDecorView()).removeView(custom);custom=null;
+    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    immersive(false);
+    exit.onCustomViewHidden();exit=null;
+  }
+  void immersive(boolean on){
+    Window w=getWindow();
+    WindowManager.LayoutParams lp=w.getAttributes();
+    lp.layoutInDisplayCutoutMode=on?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES:WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+    w.setAttributes(lp);
+    if(on)w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    w.getDecorView().setSystemUiVisibility(!on?LIGHT:View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+      |View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+  }
+  public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&custom!=null)immersive(true);}
+
+  boolean detect(){return sp.getBoolean("detect",true);}
+  void detect(boolean on){
+    sp.edit().putBoolean("detect",on).apply();
+    if(on){cur.w.reload();return;}
+    for(Tab t:tabs)t.media.clear();
+    dl.setVisibility(View.GONE);found=0;
   }
 
   Set<String> get(String k){return new HashSet<>(sp.getStringSet(k,new HashSet<>()));}
@@ -551,6 +594,7 @@ public class Main extends Activity {
     LinearLayout desk=item(p,d,R.drawable.ic_desktop,"Desktop site",this::desktop);
     state(desk,cur.desktop);
     state(item(p,d,R.drawable.ic_block,"Ad blocker",()->adblock(!ads.enabled)),ads.enabled);
+    state(item(p,d,R.drawable.ic_movie,"Media detection",()->detect(!detect())),detect());
     line(p);
     item(p,d,R.drawable.ic_filter,"Filter lists",filters::show);
     if(popups())item(p,d,R.drawable.ic_shield,"Popup rules",this::rules);
