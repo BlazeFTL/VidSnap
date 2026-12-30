@@ -50,15 +50,15 @@ class Updater{
     c.setRequestProperty("User-Agent","VidSnap");
     return c;
   }
-  private static String asset(JSONArray a,boolean full)throws JSONException{
+  private static JSONObject asset(JSONArray a,boolean full)throws JSONException{
     List<String> abis=new ArrayList<>(Arrays.asList(Build.SUPPORTED_ABIS));
     abis.add("universal");
     for(boolean want:new boolean[]{full,!full})for(String abi:abis)for(int i=0;i<a.length();i++){
       JSONObject o=a.getJSONObject(i);
       String n=o.getString("name");
-      if(n.endsWith("-"+abi+".apk")&&n.contains("-full-")==want)return o.getString("browser_download_url");
+      if(n.endsWith("-"+abi+".apk")&&n.contains("-full-")==want)return o;
     }
-    return "";
+    return null;
   }
 
   void check(boolean manual,Runnable done){
@@ -66,6 +66,7 @@ class Updater{
     busy=true;
     new Thread(()->{
       String ver=null,url="",notes="",error="Update check failed";
+      long size=0;
       try{
         HttpURLConnection c=open("https://api.github.com/repos/"+REPO+"/releases/latest");
         int code=c.getResponseCode();
@@ -73,16 +74,18 @@ class Updater{
         else if(code!=200)error="GitHub error "+code;
         else try(InputStream in=c.getInputStream()){
           JSONObject o=new JSONObject(new Scanner(in,"UTF-8").useDelimiter("\\A").next());
-          url=asset(o.getJSONArray("assets"),Packs.bundled(m));
+          JSONObject file=asset(o.getJSONArray("assets"),Packs.bundled(m));
+          if(file!=null){url=file.getString("browser_download_url");size=file.optLong("size");}
           notes=o.optString("body").split("## Changed files")[0].replace("## Changes","").trim();
           ver=o.getString("tag_name").replaceFirst("^[vV]","");
         }
       }catch(Exception e){}
       String v=ver,u=url,n=notes,err=error;
+      long bytes=size;
       m.h.post(()->{
         busy=false;
         if(v==null){if(manual)m.toast(err);return;}
-        m.sp.edit().putString("upVer",v).putString("upUrl",u).putString("upNotes",n).putLong("upLast",System.currentTimeMillis()).apply();
+        m.sp.edit().putString("upVer",v).putString("upUrl",u).putString("upNotes",n).putLong("upSize",bytes).putLong("upLast",System.currentTimeMillis()).apply();
         if(manual&&!available())m.toast(v.isEmpty()?"No release found":"You have the latest version");
         if(done!=null)done.run();
         prompt(manual);
@@ -111,7 +114,7 @@ class Updater{
     m.show(d,p);
   }
 
-  private void install(){
+  void install(){
     String url=m.sp.getString("upUrl","");
     if(url.isEmpty()){
       m.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+REPO+"/releases/latest")));

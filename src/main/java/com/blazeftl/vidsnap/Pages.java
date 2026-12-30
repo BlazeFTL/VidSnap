@@ -264,7 +264,7 @@ class Pages{
     }
     w.showAsDropDown(anchor,0,0,Gravity.END);
   }
-  private void choice(LinearLayout p,String label,boolean on,Runnable click){
+  void choice(LinearLayout p,String label,boolean on,Runnable click){
     LinearLayout r=new LinearLayout(m);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(m.dp(14),0,m.dp(16),0);
     TextView t=m.text(label,15);
     if(on){t.setTextColor(Main.P);t.setTypeface(null,1);}
@@ -370,122 +370,6 @@ class Pages{
       .putExtra(Intent.EXTRA_STREAM,Uri.parse(t.uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),"Share"));
   }
 
-  void settings(){settings(m.screen(),0);}
-  private void settings(Dialog d,int y){
-    LinearLayout p=m.page(d,"Settings");
-    ScrollView scroll=(ScrollView)p.getParent();
-    scroll.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
-      public boolean onPreDraw(){scroll.getViewTreeObserver().removeOnPreDrawListener(this);scroll.scrollTo(0,y);return true;}
-    });
-    Runnable again=()->settings(d,scroll.getScrollY());
-    themes(again,section(p,"theme",R.drawable.ic_sparkle,"Theme",null,true));
-    updates(d,again,p);
-    engines(section(p,"engines",R.drawable.ic_bolt,"Engines","Checked weekly",true));
-    LinearLayout g=m.group(section(p,"downloads",R.drawable.ic_download,"Downloads",null,true),null);
-    location(g);
-    slider(g,"Connections per download","conn",8,32);
-    slider(g,"Simultaneous downloads","max",3,5);
-    ((LinearLayout.LayoutParams)g.getChildAt(g.getChildCount()-1).getLayoutParams()).bottomMargin=0;
-    LinearLayout start=section(p,"tabs",R.drawable.ic_tabs,"Tabs",null,true);
-    start.addView(toggle("Restore tabs on startup",m.sp.getBoolean("restore",true),on->m.sp.edit().putBoolean("restore",on).apply()));
-    LinearLayout.LayoutParams below=new LinearLayout.LayoutParams(-1,-2);below.topMargin=m.dp(8);
-    start.addView(toggle("Open a new tab on startup",m.sp.getBoolean("startnew",false),on->m.sp.edit().putBoolean("startnew",on).apply()),below);
-    LinearLayout privacy=section(p,"privacy",R.drawable.ic_shield,"Privacy",null,true);
-    privacy.addView(adSwitch());
-    LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(-1,-2);gap.topMargin=m.dp(8);
-    privacy.addView(toggle("Popup blocker",m.popups(),on->m.sp.edit().putBoolean("popups",on).apply()),gap);
-    LinearLayout c=m.group(section(p,"clear",R.drawable.ic_delete,"Clear data",null,true),null);
-    m.row(c,R.drawable.ic_history,"Clear history","Visited and recently closed pages",()->confirm("Clear history?","This cannot be undone.",()->{
-      m.history.clear();m.closed.clear();
-      for(Main.Tab t:m.tabs)t.w.clearHistory();
-    }));
-    m.row(c,R.drawable.ic_globe,"Clear cookies","Cookies and site storage",()->confirm("Clear cookies?","You will be signed out of websites.",()->{
-      android.webkit.CookieManager k=android.webkit.CookieManager.getInstance();
-      k.removeAllCookies(x->k.flush());
-      android.webkit.WebStorage.getInstance().deleteAllData();
-    }));
-    m.row(c,R.drawable.ic_delete,"Clear cache","Temporary web files",()->confirm("Clear cache?","Pages will reload from the network.",()->m.cur.w.clearCache(true)));
-    about(d,section(p,"about",R.drawable.ic_info,"About",null,true));
-  }
-  private LinearLayout section(LinearLayout p,String key,int icon,String title,String note,boolean open){
-    LinearLayout box=m.column();
-    GradientDrawable bg=m.fill(0xffedeaf4,24);bg.setStroke(m.dp(1),0xffdcd8e7);
-    box.setBackground(bg);box.setPadding(m.dp(8),0,m.dp(8),0);
-    LinearLayout head=new LinearLayout(m);head.setGravity(Gravity.CENTER_VERTICAL);head.setMinimumHeight(m.dp(56));head.setPadding(m.dp(8),0,m.dp(8),0);
-    head.addView(m.img(icon,Main.P),m.dp(22),m.dp(22));
-    TextView t=m.text(title,16);t.setTypeface(null,1);t.setPadding(m.dp(12),0,0,0);
-    head.addView(t,weight(-2,0));
-    if(note!=null){TextView n=muted(note,12);n.setTextColor(Main.P);head.addView(n);}
-    boolean shown=m.sp.getBoolean("sec_"+key,open);
-    ImageView arrow=m.img(R.drawable.ic_expand,Main.SUB);arrow.setRotation(shown?180:0);
-    head.addView(arrow,m.dp(24),m.dp(24));
-    LinearLayout body=m.column();body.setPadding(0,0,0,m.dp(8));body.setVisibility(shown?View.VISIBLE:View.GONE);
-    head.setContentDescription(title);
-    head.setOnClickListener(v->{
-      boolean on=body.getVisibility()!=View.VISIBLE;
-      body.setVisibility(on?View.VISIBLE:View.GONE);arrow.animate().rotation(on?180:0);
-      m.sp.edit().putBoolean("sec_"+key,on).apply();
-    });
-    box.addView(head);box.addView(body);
-    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=m.dp(10);p.addView(box,lp);
-    return body;
-  }
-  private void about(Dialog d,LinearLayout p){
-    LinearLayout g=m.group(p,null);
-    String url="https://github.com/"+Updater.REPO;
-    LinearLayout app=m.row(g,R.drawable.ic_info,"VidSnap "+m.updater.current(),"A video-downloading browser for Android with a built-in ad blocker. Open a page, tap the download button, pick a quality.",()->{});
-    ((ImageView)app.getChildAt(0)).setImageResource(R.drawable.icon);
-    LinearLayout features=m.row(g,R.drawable.ic_layers,"Features","Finds MP4, WebM, MOV, M4V, HLS, DASH and subtitles\nVidSnap, NewPipeExtractor and yt-dlp engines\nUp to 32 connections and 5 downloads, pause and resume\nPreview and rename before saving\nAd blocker and popup blocker\nTabs, history, bookmarks, desktop site",()->{});
-    LinearLayout credits=m.row(g,R.drawable.ic_people,"Credits","NewPipeExtractor, yt-dlp, youtubedl-android, FFmpeg, AndroidX Media3, uBlock Origin, EasyList, AdGuard Filters",()->{});
-    for(LinearLayout r:new LinearLayout[]{app,features,credits})subtitle(r).setMaxLines(20);
-    m.row(g,R.drawable.ic_globe,"GitHub repository",url,()->{d.dismiss();m.newTab(url);});
-    TextView note=muted("Download only content you have the right to save, and follow each site's terms.",12);
-    note.setPadding(m.dp(8),m.dp(8),m.dp(8),0);p.addView(note);
-  }
-  void themes(Runnable again,LinearLayout p){
-    LinearLayout g=m.group(p,null),row=null;
-    g.setBackground(m.fill(Color.WHITE,20));g.setPadding(m.dp(10),m.dp(6),m.dp(10),m.dp(6));
-    for(int i=0;i<Accent.C.length;i++){
-      if(i%6==0){g.addView(muted(i==0?"Solid":"Mixed",13));row=new LinearLayout(m);g.addView(row);}
-      int n=i;int[] c=Accent.C[i];
-      ImageView v=m.img(R.drawable.ic_check,i==Accent.index(m.sp)?Color.WHITE:Color.TRANSPARENT);
-      GradientDrawable x=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{c[0],c[c.length-1]});
-      x.setShape(GradientDrawable.OVAL);v.setBackground(x);v.setPadding(m.dp(10),m.dp(10),m.dp(10),m.dp(10));
-      v.setContentDescription(Accent.NAMES[i]+" theme");
-      v.setOnClickListener(z->{m.sp.edit().putInt("theme",n).apply();m.retheme();again.run();});
-      FrameLayout cell=new FrameLayout(m);cell.addView(v,new FrameLayout.LayoutParams(m.dp(40),m.dp(40),Gravity.CENTER));
-      row.addView(cell,weight(m.dp(52),0));
-    }
-  }
-  void updates(Dialog d,Runnable again,LinearLayout p){
-    boolean has=m.updater.available();
-    LinearLayout body=section(p,"updates",R.drawable.ic_bell,"Updates",has?"v"+m.updater.latest()+" available":"v"+m.updater.current(),false);
-    if(has){
-      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,m.dp(48));lp.bottomMargin=m.dp(8);
-      body.addView(pill("Update to v"+m.updater.latest(),true,()->m.updater.prompt(true)),lp);
-    }
-    LinearLayout g=m.group(body,null);
-    LinearLayout r=m.row(g,R.drawable.ic_reload,"Check now","Current version "+m.updater.current(),()->m.updater.check(true,()->{if(d.isShowing())again.run();}));
-    String[] names={"Weekly","15 days","Monthly"};
-    int days=m.sp.getInt("upEvery",7),at=days==Updater.DAYS[1]?1:days==Updater.DAYS[2]?2:0;
-    TextView every=m.text(names[at],13);every.setTextColor(Main.P);every.setTypeface(null,1);every.setGravity(Gravity.CENTER_VERTICAL);
-    every.setPadding(m.dp(12),0,m.dp(6),0);
-    every.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,m.ic(R.drawable.ic_expand,Main.P),null);
-    every.setBackground(m.ripple(m.fill(Main.TONAL,18)));
-    every.setContentDescription("Auto check: "+names[at]);
-    every.setOnClickListener(v->{
-      LinearLayout menu=m.column();menu.setPadding(0,m.dp(6),0,m.dp(6));menu.setBackground(m.fill(Color.WHITE,20));menu.setClipToOutline(true);
-      PopupWindow w=new PopupWindow(menu,m.dp(180),-2,true);
-      w.setBackgroundDrawable(m.fill(Color.WHITE,20));w.setElevation(m.dp(8));
-      for(int k=0;k<names.length;k++){
-        int n=Updater.DAYS[k];
-        choice(menu,names[k],k==at,()->{w.dismiss();m.sp.edit().putInt("upEvery",n).apply();again.run();});
-      }
-      w.showAsDropDown(v,0,0,Gravity.END);
-    });
-    r.addView(every,-2,m.dp(36));
-  }
-  static TextView subtitle(LinearLayout row){return (TextView)((LinearLayout)row.getChildAt(1)).getChildAt(1);}
   String ytSub(){
     if(Engines.ytBusy||Packs.busy)return "Updating…";
     if(!Packs.ready(m))return "Not downloaded";
@@ -530,33 +414,6 @@ class Pages{
       m.h.postDelayed(this,250);
     }}.run();
   }
-  String npeSub(){
-    String cur=m.getString(R.string.npe),last=m.sp.getString("npeVer","");
-    return last.isEmpty()||last.equals(cur)?cur+" · tap to check":last+" is out, installed "+cur+". Ships with the next app update.";
-  }
-  void engines(LinearLayout p){
-    LinearLayout g=m.group(p,null);
-    LinearLayout y=m.row(g,R.drawable.ic_reload,"yt-dlp",ytSub(),()->{});
-    TextView ys=subtitle(y);
-    y.setOnClickListener(v->engine(false,()->ys.setText(ytSub())));
-    LinearLayout n=m.row(g,R.drawable.ic_info,"NewPipeExtractor",npeSub(),()->{});
-    TextView ns=subtitle(n);
-    n.setOnClickListener(v->{ns.setText("Checking…");m.engines.extractor(true,()->ns.setText(npeSub()));});
-  }
-  String folder(){
-    String d=m.sp.getString("dir",null);
-    if(d==null)return "Internal storage/Download";
-    String[] p=DocumentsContract.getTreeDocumentId(Uri.parse(d)).split(":",2);
-    return (p[0].equals("primary")?"Internal storage":p[0])+(p.length>1&&!p[1].isEmpty()?"/"+p[1]:"");
-  }
-  void location(LinearLayout g){
-    LinearLayout r=m.row(g,R.drawable.ic_folder,"Download location",folder(),()->{});
-    ((LinearLayout.LayoutParams)r.getLayoutParams()).bottomMargin=m.dp(8);
-    TextView s=subtitle(r);
-    r.setOnClickListener(v->m.pickDir(()->s.setText(folder())));
-    ImageView reset=m.ibtn(R.drawable.ic_reset,Main.SUB,()->{m.sp.edit().remove("dir").apply();s.setText(folder());});
-    reset.setContentDescription("Reset to Download");r.addView(reset);
-  }
   void confirm(String title,String message,Runnable go){
     new AlertDialog.Builder(m).setTitle(title).setMessage(message)
       .setPositiveButton("Clear",(a,b)->{go.run();m.toast("Cleared");})
@@ -582,25 +439,6 @@ class Pages{
     if(store.list.isEmpty()){
       TextView e=muted("Nothing here yet",16);e.setGravity(Gravity.CENTER);e.setPadding(0,m.dp(96),0,0);g.addView(e,-1,-2);
     }
-  }
-  void slider(LinearLayout g,String title,String key,int def,int max){
-    LinearLayout c=m.column();c.setBackground(m.fill(Color.WHITE,20));c.setPadding(m.dp(12),m.dp(12),m.dp(12),m.dp(12));
-    int v=m.sp.getInt(key,def);
-    LinearLayout top=new LinearLayout(m);top.setGravity(Gravity.CENTER_VERTICAL);
-    top.addView(m.text(title,16),weight(-2,0));
-    TextView t=m.text(""+v,14);t.setTextColor(Main.P);t.setTypeface(null,1);t.setGravity(Gravity.CENTER);
-    t.setMinWidth(m.dp(40));t.setBackground(m.fill(Main.TONAL,14));
-    top.addView(t);
-    Slider s=new Slider(m);s.setMin(1);s.setMax(max);s.setProgress(v);s.setContentDescription(title);
-    s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-      public void onProgressChanged(SeekBar b,int n,boolean user){t.setText(""+n);m.sp.edit().putInt(key,n).apply();b.invalidate();}
-      public void onStartTrackingTouch(SeekBar b){}
-      public void onStopTrackingTouch(SeekBar b){}
-    });
-    c.addView(top);
-    LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,m.dp(48));sp.leftMargin=sp.rightMargin=m.dp(4);sp.topMargin=m.dp(4);
-    c.addView(s,sp);
-    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=m.dp(8);g.addView(c,lp);
   }
   Switch adSwitch(){return toggle("Ad blocker",m.ads.enabled,m::adblock);}
   Switch toggle(String label,boolean checked,java.util.function.Consumer<Boolean> set){

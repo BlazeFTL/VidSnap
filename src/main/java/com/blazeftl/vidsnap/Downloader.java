@@ -111,10 +111,20 @@ public class Downloader extends Service{
       try{
         dir=t.dir(Downloader.this);
         int conn=Math.max(1,getSharedPreferences("p",0).getInt("conn",8));
-        if(t.uri==null){if(t.ytdl!=null)Ytdl.download(Downloader.this,this);else if(t.hls)hlsFile(conn);else direct(conn);}
-        subtitles();
-        check();
-        t.state=Task.DONE;t.frac=1;
+        int retries=getSharedPreferences("p",0).getInt("retries",3);
+        for(int i=1;;i++)try{
+          if(t.uri==null){if(t.ytdl!=null)Ytdl.download(Downloader.this,this);else if(t.hls)hlsFile(conn);else direct(conn);}
+          subtitles();
+          check();
+          t.state=Task.DONE;t.frac=1;
+          break;
+        }catch(Exception e){
+          if(halt||i>retries)throw e;
+          t.speed=0;t.phase="Retry "+i+"/"+retries;
+          for(int k=Math.min(i,5)*10;k>0&&!halt;k--)SystemClock.sleep(200);
+          check();
+          t.phase=null;
+        }
       }catch(Exception e){
         if(!halt&&t.state==Task.RUNNING){t.state=Task.FAILED;t.error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
       }finally{

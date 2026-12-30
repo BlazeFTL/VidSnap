@@ -45,7 +45,7 @@ public class Main extends Activity {
   LinearLayout pick;ImageView shield,wipe,reload;ScrollView drop;LinearLayout dropList;
   final List<Tab> tabs=new ArrayList<>();
   final Handler h=new Handler(Looper.getMainLooper());
-  Tab cur;WebView trap;FrameLayout host;EditText bar;TextView count,badge;FrameLayout dl;Wave prog;int found;final Pages pages=new Pages(this);AdBlock ads;SharedPreferences sp;boolean asking;Runnable resumed;final Filters filters=new Filters(this);final Updater updater=new Updater(this);final Engines engines=new Engines(this);
+  Tab cur;WebView trap;FrameLayout host;EditText bar;TextView count,badge;FrameLayout dl;Wave prog;int found;final Pages pages=new Pages(this);AdBlock ads;SharedPreferences sp;boolean asking;Runnable resumed;final Filters filters=new Filters(this);final Updater updater=new Updater(this);final Engines engines=new Engines(this);final SettingsPage settings=new SettingsPage(this);
   Runnable picked;
   View custom;WebChromeClient.CustomViewCallback exit;
   static final int LIGHT=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
@@ -730,7 +730,7 @@ public class Main extends Activity {
     line(p);
     item(p,d,R.drawable.ic_filter,"Filter lists",filters::show);
     if(popups())item(p,d,R.drawable.ic_shield,"Popup rules",this::rules);
-    item(p,d,R.drawable.ic_settings,"Settings",pages::settings);
+    item(p,d,R.drawable.ic_settings,"Settings",settings::show);
     overlay(d,p,Gravity.TOP|Gravity.END,dp(8));
   }
   void state(LinearLayout row,boolean on){
