@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.*;
+import android.net.http.SslCertificate;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
@@ -22,6 +23,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.*;
 import android.widget.*;
+import androidx.webkit.WebStorageCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.io.InputStream;
@@ -40,7 +42,7 @@ public class Main extends Activity {
   static class Tab{WebView w;volatile String url=HOME,ua;String mobileUa;boolean pinned,desktop,lazy;String title;Bitmap shot;final Media media=new Media();}
   Store history,marks;final List<String[]> closed=new ArrayList<>();
   final TabsPage tabsPage=new TabsPage(this);
-  ImageView wipe,reload;ScrollView drop;LinearLayout dropList;
+  LinearLayout pick;ImageView shield,wipe,reload;ScrollView drop;LinearLayout dropList;
   final List<Tab> tabs=new ArrayList<>();
   final Handler h=new Handler(Looper.getMainLooper());
   Tab cur;WebView trap;FrameLayout host;EditText bar;TextView count,badge;FrameLayout dl;Wave prog;int found;final Pages pages=new Pages(this);AdBlock ads;SharedPreferences sp;boolean asking;Runnable resumed;final Filters filters=new Filters(this);final Updater updater=new Updater(this);final Engines engines=new Engines(this);
@@ -122,23 +124,29 @@ public class Main extends Activity {
     getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
     getWindow().getDecorView().setSystemUiVisibility(LIGHT);
     LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);
-    LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(4),dp(4),dp(4),0);
+    LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(12),dp(4),dp(4),0);
     bar=new EditText(this);bar.setSingleLine();bar.setHint("Search or enter address");bar.setSelectAllOnFocus(true);bar.setTextSize(15);
     bar.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
     bar.setImeOptions(EditorInfo.IME_ACTION_GO);
-    bar.setBackground(null);bar.setPadding(dp(10),0,dp(4),0);
+    bar.setBackground(null);bar.setPadding(dp(6),0,dp(4),0);
     LinearLayout field=new LinearLayout(this);field.setGravity(Gravity.CENTER_VERTICAL);field.setBackground(box(14));field.setPadding(dp(4),0,dp(2),0);field.setClipToPadding(false);
-    LinearLayout pick=new LinearLayout(this);pick.setGravity(Gravity.CENTER_VERTICAL);pick.setPadding(dp(7),0,dp(3),0);
+    pick=new LinearLayout(this);pick.setGravity(Gravity.CENTER_VERTICAL);pick.setPadding(dp(7),0,dp(3),0);
     pick.setBackground(ripple(fill(TONAL,16)));
     pick.addView(logo(engine()),dp(20),dp(20));pick.addView(img(R.drawable.ic_expand,SUB),dp(18),dp(18));
     pick.setContentDescription("Search engine");pick.setOnClickListener(v->engineMenu(pick));
+    pick.setVisibility(View.GONE);
     field.addView(pick,-2,dp(32));
+    shield=ibtn(R.drawable.ic_search,SUB,()->{
+      if(cur.url.startsWith("http"))siteInfo();
+      else{bar.requestFocus();getSystemService(InputMethodManager.class).showSoftInput(bar,0);}
+    });
+    shield.setPadding(dp(9),dp(9),dp(9),dp(9));
+    field.addView(shield,dp(40),dp(40));
     field.addView(bar,new LinearLayout.LayoutParams(0,-1,1));
     wipe=ibtn(R.drawable.ic_close,SUB,()->bar.setText(""));wipe.setContentDescription("Clear");
     reload=ibtn(R.drawable.ic_reload,SUB,()->cur.w.reload());reload.setContentDescription("Refresh");
     for(ImageView b:new ImageView[]{wipe,reload}){b.setPadding(dp(9),dp(9),dp(9),dp(9));b.setVisibility(View.GONE);field.addView(b,dp(40),dp(40));}
     bar.setOnEditorActionListener((v,x,e)->{go(v.getText().toString());return true;});
-    top.addView(ibtn(R.drawable.ic_home,INK,()->{blur();cur.w.loadUrl(HOME);}));
     top.addView(field,new LinearLayout.LayoutParams(0,dp(40),1));
     ImageView plus=ibtn(R.drawable.ic_add,INK,()->newTab(HOME));plus.setContentDescription("New tab");top.addView(plus);
     count=text("1",12);count.setGravity(Gravity.CENTER);count.setTypeface(null,1);
@@ -402,7 +410,11 @@ public class Main extends Activity {
     barState();
   }
   void barState(){
-    boolean f=bar.hasFocus();
+    boolean f=bar.hasFocus(),web=cur!=null&&cur.url.startsWith("http");
+    pick.setVisibility(f?View.VISIBLE:View.GONE);
+    shield.setVisibility(f?View.GONE:View.VISIBLE);
+    shield.setImageDrawable(ic(web?R.drawable.ic_shield:R.drawable.ic_search,SUB));
+    shield.setContentDescription(web?"Site information":"Search");
     wipe.setVisibility(f&&bar.length()>0?View.VISIBLE:View.GONE);
     reload.setVisibility(!f&&cur!=null&&!cur.url.equals(HOME)?View.VISIBLE:View.GONE);
   }
@@ -636,6 +648,52 @@ public class Main extends Activity {
     overlay(d,p,Gravity.TOP|Gravity.START,dp(52));
   }
   void tabPage(){blur();tabsPage.show();}
+  void siteInfo(){
+    WebView w=cur.w;String url=cur.url,host=Uri.parse(url).getHost();
+    if(host==null)return;
+    Dialog d=track(new Dialog(this));
+    LinearLayout p=column();p.setPadding(dp(16),dp(16),dp(16),dp(24));
+    LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
+    ImageView icon=img(R.drawable.ic_globe,P);
+    Bitmap fav=w.getFavicon();if(fav!=null)icon.setImageBitmap(fav);
+    icon.setBackground(fill(Color.WHITE,12));icon.setPadding(dp(9),dp(9),dp(9),dp(9));
+    head.addView(icon,dp(44),dp(44));
+    LinearLayout names=column();names.setPadding(dp(8),0,0,0);
+    TextView title=text(name(cur),16),sub=text(host,13);
+    title.setTypeface(null,1);sub.setTextColor(SUB);
+    for(TextView t:new TextView[]{title,sub}){t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);names.addView(t);}
+    head.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+    p.addView(head);
+    LinearLayout g=group(p,null);((LinearLayout.LayoutParams)g.getLayoutParams()).topMargin=dp(12);
+    boolean https=url.startsWith("https:");
+    SslCertificate c=https?w.getCertificate():null;
+    String by=c==null?null:c.getIssuedBy().getOName();
+    row(g,https?R.drawable.ic_shield:R.drawable.ic_warning,https?"Secure connection":"Connection not secure",by==null||by.isEmpty()?null:"Verified by "+by,()->{});
+    String site=AdBlock.site(url);
+    boolean full=WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA);
+    row(g,R.drawable.ic_delete,"Clear cookies and site data",(full?"Cookies, storage and cache for ":"Cookies and storage for ")+site,()->{
+      d.dismiss();pages.confirm("Clear data for "+site+"?","You will be signed out of this site.",()->clearSite(w,url));
+    });
+    show(d,p);
+  }
+  void clearSite(WebView w,String url){
+    if(WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA))try{
+      WebStorageCompat.deleteBrowsingDataForSite(WebStorage.getInstance(),url,w::reload);
+      return;
+    }catch(IllegalArgumentException e){}
+    Uri u=Uri.parse(url);
+    CookieManager jar=CookieManager.getInstance();
+    String all=jar.getCookie(url);
+    if(all!=null)for(String pair:all.split(";")){
+      String dead=pair.split("=",2)[0].trim()+"=; Max-Age=0; Path=/"+(url.startsWith("https:")?"; Secure":"");
+      jar.setCookie(url,dead);
+      for(String d=u.getHost();d.contains(".");d=d.substring(d.indexOf('.')+1))jar.setCookie(url,dead+"; Domain="+d);
+    }
+    jar.flush();
+    WebStorage.getInstance().deleteOrigin(u.getScheme()+"://"+u.getAuthority());
+    w.evaluateJavascript("localStorage.clear();sessionStorage.clear();indexedDB.databases().then(a=>a.forEach(d=>indexedDB.deleteDatabase(d.name)));caches.keys().then(a=>a.forEach(k=>caches.delete(k)))",null);
+    h.postDelayed(w::reload,600);
+  }
   void menu(){
     blur();
     Dialog d=track(new Dialog(this));d.requestWindowFeature(Window.FEATURE_NO_TITLE);

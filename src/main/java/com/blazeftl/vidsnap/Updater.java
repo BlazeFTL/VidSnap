@@ -91,7 +91,7 @@ class Updater{
   }
 
   void prompt(boolean force){
-    if(showing||!available()||m.isFinishing()||!force&&System.currentTimeMillis()<m.sp.getLong("upSnooze",0))return;
+    if(showing||!available()||m.isFinishing()||!force&&(System.currentTimeMillis()<m.sp.getLong("upSnooze",0)||latest().equals(m.sp.getString("upSkip",""))))return;
     asked=showing=true;
     Dialog d=new Dialog(m);
     LinearLayout p=m.panel("Update available"),r=new LinearLayout(m);
@@ -104,6 +104,9 @@ class Updater{
       m.sp.edit().putLong("upSnooze",System.currentTimeMillis()+days*DAY).apply();d.dismiss();
     }),m.pages.weight(m.dp(44),days==7?0:8));
     p.addView(r);
+    String ver=latest();
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,m.dp(44));lp.topMargin=m.dp(8);
+    p.addView(m.pages.pill("Never remind for v"+ver,false,()->{m.sp.edit().putString("upSkip",ver).apply();d.dismiss();}),lp);
     d.setOnDismissListener(x->showing=false);
     m.show(d,p);
   }
