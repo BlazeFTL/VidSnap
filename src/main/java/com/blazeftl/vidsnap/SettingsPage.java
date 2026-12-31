@@ -177,30 +177,25 @@ class SettingsPage{
     TextView name=m.text("yt-dlp",18);name.setTypeface(medium);col.addView(name);
     TextView info=m.pages.muted("",13);col.addView(info);
     head.addView(col,new LinearLayout.LayoutParams(0,-2,1));
+    TextView go=action(head,"",()->{
+      if(!Packs.ready(m))Packs.install(m);
+      else m.engines.ytdl(true,null);
+    });
     card.addView(head);
     TextView about=m.pages.muted("Needed for yt-dlp sites such as Instagram and Facebook. YouTube (NewPipe) and VidSnap downloads work without it.",13);
     about.setPadding(m.dp(4),m.dp(10),m.dp(4),0);card.addView(about);
+    Wave wave=new Wave(m);
+    LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,m.dp(16));wp.topMargin=m.dp(8);
+    card.addView(wave,wp);
     add(g,card);
     TextView[] channels=segments(g,"Update channel",null,Packs.CHANNELS,m.sp.getInt("channel",0),i->{
       m.sp.edit().putInt("channel",i).apply();m.engines.ytdl(true,null);
     });
-    LinearLayout act=m.column();act.setPadding(m.dp(16),m.dp(4),m.dp(16),m.dp(16));
-    Wave wave=new Wave(m);act.addView(wave,-1,m.dp(16));
-    TextView go=m.filled(act,R.drawable.ic_download,"",()->{
-      if(!Packs.ready(m))Packs.install(m);
-      else m.engines.ytdl(true,null);
-    });
-    ((LinearLayout.LayoutParams)go.getLayoutParams()).gravity=Gravity.CENTER_HORIZONTAL;
-    add(g,act);
-
     LinearLayout r=item(group(p,12),"NewPipeExtractor",npeSub(),null);
     TextView ns=subtitle(r);
     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(m.dp(44),m.dp(44));lp.rightMargin=m.dp(14);
     r.addView(badge(R.drawable.ic_layers,4,.11f,Accent.mix(.42f),shade(.7f)),0,lp);
-    TextView check=m.pages.pill("Check",false,()->{ns.setText("Checking…");m.engines.extractor(true,()->ns.setText(npeSub()));});
-    check.setTextSize(13);check.setPadding(m.dp(16),0,m.dp(16),0);
-    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,m.dp(36));cp.leftMargin=m.dp(8);
-    r.addView(check,cp);
+    action(r,"Check for update",()->{ns.setText("Checking…");m.engines.extractor(true,()->ns.setText(npeSub()));});
 
     LinearLayout foot=new LinearLayout(m);foot.setGravity(Gravity.CENTER_VERTICAL);foot.setPadding(m.dp(14),m.dp(6),m.dp(14),m.dp(6));
     foot.setBackground(m.fill(Accent.mix(.11f),20));
@@ -220,6 +215,13 @@ class SettingsPage{
       p.postDelayed(this,250);
     }};
     tick.run();
+  }
+
+  private TextView action(LinearLayout r,String label,Runnable click){
+    TextView t=m.pages.pill(label,true,click);
+    t.setTextSize(13);t.setPadding(m.dp(16),0,m.dp(16),0);
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,m.dp(38));lp.leftMargin=m.dp(8);
+    r.addView(t,lp);return t;
   }
 
   private void updates(LinearLayout p,Runnable again){
@@ -271,7 +273,7 @@ class SettingsPage{
   }
   private String npeSub(){
     String cur=m.getString(R.string.npe),last=m.sp.getString("npeVer","");
-    return last.isEmpty()||last.equals(cur)?cur+" · tap to check":last+" is out, installed "+cur+". Ships with the next app update.";
+    return last.isEmpty()||last.equals(cur)?cur:last+" is out, installed "+cur+". Ships with the next app update.";
   }
 
   private LinearLayout group(LinearLayout p,int top){
