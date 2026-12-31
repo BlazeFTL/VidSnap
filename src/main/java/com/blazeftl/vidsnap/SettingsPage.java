@@ -170,13 +170,56 @@ class SettingsPage{
 
   private void engines(LinearLayout p,Runnable again){
     LinearLayout g=group(p,0);
-    LinearLayout y=item(g,"yt-dlp",m.pages.ytSub(),null);
-    TextView ys=subtitle(y);
-    y.setOnClickListener(v->m.pages.engine(false,()->ys.setText(m.pages.ytSub())));
-    LinearLayout n=item(g,"NewPipeExtractor",npeSub(),null);
-    TextView ns=subtitle(n);
-    n.setOnClickListener(v->{ns.setText("Checking…");m.engines.extractor(true,()->ns.setText(npeSub()));});
-    TextView note=m.pages.muted("Checked weekly",12);note.setPadding(m.dp(8),m.dp(8),0,0);p.addView(note);
+    LinearLayout card=m.column();card.setPadding(m.dp(16),m.dp(16),m.dp(16),m.dp(16));
+    LinearLayout head=new LinearLayout(m);head.setGravity(Gravity.CENTER_VERTICAL);
+    head.addView(badge(R.drawable.ic_bolt,8,.09f,Accent.mix(.42f),shade(.7f)),m.dp(44),m.dp(44));
+    LinearLayout col=m.column();col.setPadding(m.dp(10),0,0,0);
+    TextView name=m.text("yt-dlp",18);name.setTypeface(medium);col.addView(name);
+    TextView info=m.pages.muted("",13);col.addView(info);
+    head.addView(col,new LinearLayout.LayoutParams(0,-2,1));
+    card.addView(head);
+    TextView about=m.pages.muted("Needed for yt-dlp sites such as Instagram and Facebook. YouTube (NewPipe) and VidSnap downloads work without it.",13);
+    about.setPadding(m.dp(4),m.dp(10),m.dp(4),0);card.addView(about);
+    add(g,card);
+    TextView[] channels=segments(g,"Update channel",null,Packs.CHANNELS,m.sp.getInt("channel",0),i->{
+      m.sp.edit().putInt("channel",i).apply();m.engines.ytdl(true,null);
+    });
+    LinearLayout act=m.column();act.setPadding(m.dp(16),m.dp(4),m.dp(16),m.dp(16));
+    Wave wave=new Wave(m);act.addView(wave,-1,m.dp(16));
+    TextView go=m.filled(act,R.drawable.ic_download,"",()->{
+      if(!Packs.ready(m))Packs.install(m);
+      else m.engines.ytdl(true,null);
+    });
+    ((LinearLayout.LayoutParams)go.getLayoutParams()).gravity=Gravity.CENTER_HORIZONTAL;
+    add(g,act);
+
+    LinearLayout r=item(group(p,12),"NewPipeExtractor",npeSub(),null);
+    TextView ns=subtitle(r);
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(m.dp(44),m.dp(44));lp.rightMargin=m.dp(14);
+    r.addView(badge(R.drawable.ic_layers,4,.11f,Accent.mix(.42f),shade(.7f)),0,lp);
+    TextView check=m.pages.pill("Check",false,()->{ns.setText("Checking…");m.engines.extractor(true,()->ns.setText(npeSub()));});
+    check.setTextSize(13);check.setPadding(m.dp(16),0,m.dp(16),0);
+    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,m.dp(36));cp.leftMargin=m.dp(8);
+    r.addView(check,cp);
+
+    LinearLayout foot=new LinearLayout(m);foot.setGravity(Gravity.CENTER_VERTICAL);foot.setPadding(m.dp(14),m.dp(6),m.dp(14),m.dp(6));
+    foot.setBackground(m.fill(Accent.mix(.11f),20));
+    foot.addView(m.img(R.drawable.ic_history,Main.P),m.dp(18),m.dp(18));
+    TextView note=m.pages.muted("Checked weekly",13);note.setPadding(m.dp(8),m.dp(4),0,m.dp(4));foot.addView(note);
+    LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-2,-2);fp.gravity=Gravity.CENTER_HORIZONTAL;fp.topMargin=m.dp(16);
+    p.addView(foot,fp);
+
+    Runnable tick=new Runnable(){public void run(){
+      boolean busy=Packs.busy||Engines.ytBusy,ready=!busy&&Packs.ready(m);
+      info.setText(Packs.busy?"Downloading… "+(int)(Packs.frac*100)+"%":busy?"Updating…":ready?m.pages.ytSub():Packs.error!=null?"Failed: "+Packs.error:"Not downloaded");
+      go.setText(busy?"Please wait…":ready?"Check for update":(Packs.error!=null?"Retry":"Download")+" (~"+(Packs.bytes(m)>>20)+" MB)");
+      go.setEnabled(!busy);go.setAlpha(busy?.4f:1f);
+      wave.setVisibility(busy?View.VISIBLE:View.GONE);
+      if(busy)wave.set(Packs.frac,true);
+      for(TextView t:channels){t.setEnabled(!busy);t.setAlpha(busy?.5f:1f);}
+      p.postDelayed(this,250);
+    }};
+    tick.run();
   }
 
   private void updates(LinearLayout p,Runnable again){
@@ -275,10 +318,10 @@ class SettingsPage{
     });
   }
 
-  private void segments(LinearLayout g,String title,String sub,String[] labels,int at,IntConsumer set){
+  private TextView[] segments(LinearLayout g,String title,String sub,String[] labels,int at,IntConsumer set){
     LinearLayout c=m.column();c.setPadding(m.dp(16),m.dp(14),m.dp(16),m.dp(16));
     TextView a=m.text(title,16);a.setTypeface(medium);c.addView(a);
-    c.addView(m.pages.muted(sub,13));
+    if(sub!=null)c.addView(m.pages.muted(sub,13));
     LinearLayout row=new LinearLayout(m);row.setPadding(0,m.dp(10),0,0);
     TextView[] v=new TextView[labels.length];
     for(int i=0;i<labels.length;i++){
@@ -290,6 +333,7 @@ class SettingsPage{
     paint(v,at);
     c.addView(row);
     add(g,c);
+    return v;
   }
   private void paint(TextView[] v,int on){
     for(int i=0;i<v.length;i++){
